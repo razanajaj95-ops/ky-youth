@@ -1,0 +1,33 @@
+name: Daily reminders
+on:
+  schedule:
+    - cron: "0 5 * * *"
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Send now (for testing)"
+        type: boolean
+        default: true
+permissions:
+  contents: write
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm install --omit=dev --no-audit --no-fund
+      - run: node scripts/send-reminders.js
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FORCE: ${{ github.event.inputs.force || 'false' }}
+      - name: Keep schedule alive
+        if: github.event_name == 'schedule'
+        run: |
+          if [ "$(date -u +%d)" = "01" ] && [ "$(date -u +%H)" = "06" ]; then
+            date -u > keepalive.txt
+            git config user.name "reminder-bot"; git config user.email "actions@users.noreply.github.com"
+            git add keepalive.txt && git commit -m "keepalive" && git push || true
+          fi

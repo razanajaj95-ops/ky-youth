@@ -1,0 +1,6 @@
+{
+  "name": "youth-leaders-app",
+  "private": true,
+  "scripts": { "reminders": "node scripts/send-reminders.js" },
+  "dependencies": { "firebase-admin": "^12.7.0" }
+}

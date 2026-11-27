@@ -1,0 +1,78 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // البريد الذي يصبح مسؤولا تلقائيا (نفس adminEmails في public/firebase-config.js)
+    function bootstrapAdmins() { return ['razanajaj95@gmail.com']; }
+
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isMember() {
+      return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && me().active == true;
+    }
+    function isAdmin() { return isMember() && me().role == 'admin'; }
+    function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    match /users/{uid} {
+      allow read: if isMember();
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.email == myEmail()
+        && request.resource.data.active == true
+        && (
+          (myEmail() in bootstrapAdmins() && request.resource.data.role == 'admin')
+          || (exists(/databases/$(database)/documents/invites/$(myEmail()))
+              && request.resource.data.role == get(/databases/$(database)/documents/invites/$(myEmail())).data.role)
+        );
+      allow update: if isAdmin()
+        || (isMember() && request.auth.uid == uid && onlyChanges(['name', 'phone']));
+      allow delete: if isAdmin();
+    }
+
+    match /invites/{email} {
+      allow read: if isAdmin() || (signedIn() && myEmail() == email);
+      allow write: if isAdmin();
+    }
+
+    match /youth/{id} {
+      allow read: if isMember();
+      allow create: if isAdmin() || (isMember() && request.resource.data.leaderId == request.auth.uid);
+      allow update: if isAdmin()
+        || (isMember() && resource.data.leaderId == request.auth.uid
+            && request.resource.data.leaderId == request.auth.uid)
+        || (isMember() && onlyChanges(['lastContactAt', 'lastPrayedAt']));
+      allow delete: if isAdmin();
+
+      match /logs/{logId} {
+        allow read: if isMember();
+        allow create: if isMember() && request.resource.data.by == request.auth.uid;
+        allow update, delete: if isAdmin() || (isMember() && resource.data.by == request.auth.uid);
+      }
+    }
+
+    match /prayers/{id} {
+      allow read, create, update: if isMember();
+      allow delete: if isAdmin() || (isMember() && resource.data.by == request.auth.uid);
+    }
+
+    match /meetings/{id} {
+      allow read, create, update: if isMember();
+      allow delete: if isAdmin();
+    }
+
+    match /verses/{id} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+
+    match /settings/{id} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+
+    // رموز الإشعارات لكل جهاز — خاصة بصاحبها فقط
+    match /tokens/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+  }
+}

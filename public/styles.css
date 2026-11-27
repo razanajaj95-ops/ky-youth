@@ -46,8 +46,6 @@ main { padding: .4rem 1rem calc(env(safe-area-inset-bottom) + 7rem); max-width: 
 /* ---------- hero ---------- */
 .hero { position: relative; overflow: hidden; border-radius: 26px; padding: 1.3rem 1.2rem 1rem; margin: .3rem 0 1rem; color: #fff;
   background: var(--steel); box-shadow: 0 14px 34px rgba(43,45,48,.28); display: grid; grid-template-columns: 1fr auto; gap: .4rem 1rem; }
-.hero::before { content: ""; position: absolute; width: 46px; height: 340px; background: var(--red-g); opacity: .85; transform: rotate(38deg);
-  top: -90px; left: 36px; box-shadow: 0 0 0 2px rgba(212,161,94,.55); }
 .hero::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 80% at 100% 0%, rgba(255,255,255,.10), transparent 55%); pointer-events: none; }
 .hero > * { position: relative; z-index: 1; }
 .hero h1 { font-size: 1.5rem; margin: .1rem 0; }
@@ -163,7 +161,6 @@ main { padding: .4rem 1rem calc(env(safe-area-inset-bottom) + 7rem); max-width: 
 .back .ic { width: 18px; height: 18px; }
 .profile { position: relative; overflow: hidden; text-align: center; color: #fff; background: var(--steel); border-radius: 26px; padding: 1.5rem 1.1rem 1.1rem; margin-bottom: .9rem;
   box-shadow: 0 14px 34px rgba(43,45,48,.28); }
-.profile::before { content: ""; position: absolute; width: 40px; height: 300px; background: var(--red-g); transform: rotate(-38deg); top: -110px; right: 40px; opacity: .8; box-shadow: 0 0 0 2px rgba(212,161,94,.5); }
 .profile > * { position: relative; }
 .profile .avatar { margin: 0 auto .7rem; }
 .profile h1 { font-size: 1.45rem; }

@@ -39,7 +39,7 @@ function buildPrayDigest(leader, data, today) {
   const lines = [];
   for (const m of meets) {
     const when = new Intl.DateTimeFormat("ar-u-nu-latn", { timeZone: TZ, weekday: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(m.startsAt));
-    lines.push(`📅 صلِّ لأجل «${m.title}» ${when}`);
+    lines.push(`📅 صلِّ لأجل لقاء ${when}${m.topic ? `: ${m.topic}` : ""}${m.worship ? ` · التسبيح: ${m.worship}` : ""}`);
   }
   if (prayFor.length) lines.push(`🙏 صلِّ اليوم لأجل: ${names(prayFor)}`);
   const verse = verseOfDay([...data.verses, ...BUILTIN_VERSES], new Date(today));

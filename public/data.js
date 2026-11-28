@@ -121,7 +121,7 @@ function demoBackend() {
       { id: "y5", name: "إيليا منصور", birthday: bday(6, 16), phone: "0506666666", leaderId: "l2", grade: "العاشر", notes: "", active: true, lastContactAt: ago(15), lastPrayedAt: ago(4) },
     ],
     meetings: [
-      { id: "m1", title: "لقاء الشبيبة الأسبوعي", startsAt: inDays(1), location: "قاعة الكنيسة", notes: "موضوع: الثقة بالله", attendance: {} },
+      { id: "m1", title: "لقاء الشبيبة", startsAt: inDays(1), location: "قاعة الكنيسة", topic: "دراسة كتاب: الثقة بالله وقت الضيق", worship: "ليان حداد", notes: "إحضار الكتب المقدسة", attendance: {} },
       { id: "m2", title: "لقاء الشبيبة الأسبوعي", startsAt: inDays(-6), location: "قاعة الكنيسة", notes: "", attendance: { y1: true, y2: true, y4: true } },
     ],
     prayers: [

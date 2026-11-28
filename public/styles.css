@@ -284,3 +284,21 @@ main { padding: .4rem 1rem calc(env(safe-area-inset-bottom) + 7rem); max-width: 
 @media (max-width: 360px) { .hero { padding: 1.1rem 1rem .9rem; } .hero-stats b { font-size: 1.35rem; } }
 .time-pick.wide { justify-content: space-between; margin: .7rem 0 .2rem; }
 .time-pick.wide select { max-width: 55%; }
+/* schedule */
+.mb { margin-bottom: .8rem; }
+.month { font-family: var(--f-head); font-weight: 800; color: var(--red-d); margin: 1.1rem .3rem .45rem; font-size: .95rem; }
+.sched { display: flex; align-items: flex-start; gap: .75rem; padding: .9rem 0; border-top: 1px solid var(--line); color: inherit; }
+.card > .sched:first-child { border-top: 0; }
+.sched .datebox { margin-top: .15rem; }
+.roles { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .45rem; }
+.roles span { display: inline-flex; align-items: center; gap: .25rem; font-size: .74rem; background: #f1eee8; color: var(--char-2); padding: .18rem .55rem; border-radius: 99px; }
+.roles span b { font-weight: 700; } .roles .ic { width: 13px; height: 13px; color: var(--gold-d); }
+.roles .missing { background: #fbeee6; color: var(--warn); } .roles .missing .ic { color: var(--warn); }
+.roles-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin: .2rem 0 .6rem; text-align: start; }
+.roles-grid div { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1); border-radius: 14px; padding: .55rem .7rem; display: grid; grid-template-columns: auto 1fr; column-gap: .45rem; align-items: center; }
+.roles-grid .ic { width: 18px; height: 18px; color: var(--gold); grid-row: span 2; }
+.roles-grid span { font-size: .7rem; color: #b9bbbf; } .roles-grid b { font-size: .88rem; color: #fff; overflow-wrap: anywhere; }
+.roles-grid .missing b { color: #f0b48a; font-weight: 600; }
+.roles-grid.one { grid-template-columns: 1fr; }
+.mnotes { text-align: start; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1); border-radius: 14px; padding: .55rem .8rem; }
+.mnotes span { font-size: .7rem; color: #b9bbbf; } .mnotes p { margin: .1rem 0 0; color: #fff; font-size: .9rem; white-space: pre-wrap; }

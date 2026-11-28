@@ -48,6 +48,10 @@ const P = {
   logout: '<path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3"/><path d="m14 8 4 4-4 4M18 12H8"/>',
   install: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/>',
+  music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
+  repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
   spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
   coffee: '<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3"/>',
   house: '<path d="M4 11 12 4l8 7v9H4z"/><path d="M10 20v-5h4v5"/>',
@@ -124,7 +128,7 @@ function rerender() {
   if (renderQueued) return; renderQueued = true;
   requestAnimationFrame(() => { renderQueued = false; const y = window.scrollY; route(); window.scrollTo(0, y); });
 }
-window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); });
+window.addEventListener("hashchange", () => { document.querySelectorAll(".sheet-wrap").forEach((w) => w.remove()); route(); window.scrollTo(0, 0); });
 
 // --------------------------------------------------------------------- Shell
 function shell() {
@@ -178,8 +182,7 @@ function viewToday() {
     </section>`).join("")}
 
     ${T.upcomingMeetings.length ? `${secH("calendar", "صلِّ لأجل اللقاء", "", "red")}<div class="card">${T.upcomingMeetings.map((m) => `
-      <a class="person link" href="#m-${m.id}">${dateBox(m.startsAt)}<div class="grow"><div class="name">${esc(m.title)}</div>
-      <div class="meta">${esc(fmtDate(m.startsAt, { weekday: "long", hour: "2-digit", minute: "2-digit" }))}${m.location ? " · " + esc(m.location) : ""}</div></div>${ic("chev", "dim")}</a>`).join("")}
+      ${schedRow(m)}`).join("")}
       <p class="hint">${ic("heart")} صلِّ أن يعمل الروح القدس في قلوب الشبيبة، وأن يعطي الرب الخدام حكمة، وأن يحضر الجميع.</p></div>` : ""}
 
     ${secH("heart", "صلِّ اليوم لأجل", T.prayFor.length, "red")}
@@ -365,17 +368,38 @@ function verseForm() {
 }
 
 // --------------------------------------------------------------------- Meetings
+const ROLES = [["worship", "يقود التسبيح", "music"]];
+const pad = (n) => String(n).padStart(2, "0");
+const toLocalInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function nextFriday(from = new Date()) {
+  const d = new Date(from); d.setHours(18, 30, 0, 0);
+  while (d.getDay() !== 5 || d < from) { d.setDate(d.getDate() + 1); d.setHours(18, 30, 0, 0); }
+  return d;
+}
+const lastLocation = () => [...S.meetings].sort((a, b) => b.startsAt.localeCompare(a.startsAt))[0]?.location || "الكنيسة";
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+function schedRow(m) {
+  const past = new Date(m.startsAt) <= Date.now();
+  const n = Object.values(m.attendance || {}).filter(Boolean).length;
+  const role = (k, l, i) => m[k] ? `<span>${ic(i)}${l}: <b>${esc(m[k])}</b></span>` : (past ? "" : `<span class="missing">${ic(i)}${l}: لم يُحدَّد</span>`);
+  return `<a class="sched" href="#m-${m.id}">${dateBox(m.startsAt)}
+    <div class="grow"><div class="name">${esc(m.topic || m.title)}</div>
+    <div class="meta">${esc(fmtDate(m.startsAt, { weekday: "long", hour: "2-digit", minute: "2-digit" }))}</div>
+    <div class="roles">${role("worship", "التسبيح", "music")}</div></div>
+    ${past ? `<span class="pill okp">${n} حاضر</span>` : ic("chev", "dim")}</a>`;
+}
+let showPast = false;
 function viewMeetings() {
   const now = Date.now() - 3 * 3600000;
   const up = S.meetings.filter((m) => new Date(m.startsAt) >= now).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-  const past = S.meetings.filter((m) => new Date(m.startsAt) < now).sort((a, b) => b.startsAt.localeCompare(a.startsAt)).slice(0, 20);
-  const row = (m) => { const n = Object.values(m.attendance || {}).filter(Boolean).length;
-    return `<a class="person link" href="#m-${m.id}">${dateBox(m.startsAt)}
-    <div class="grow"><div class="name">${esc(m.title)}</div><div class="meta">${esc(fmtDate(m.startsAt, { weekday: "long", hour: "2-digit", minute: "2-digit" }))}${m.location ? " · " + esc(m.location) : ""}</div></div>
-    ${new Date(m.startsAt) <= Date.now() ? `<span class="pill okp">${n} حاضر</span>` : ic("chev", "dim")}</a>`; };
-  return `<div class="page-h"><div><h1>اللقاءات</h1><p>يصل للقادة تذكير للصلاة لأجل كل لقاء</p></div><button class="btn" data-act="meeting-form">${ic("plus")} لقاء</button></div>
-    ${secH("calendar", "القادمة", "", "red")}<div class="card">${up.length ? up.map(row).join("") : empty("calendar", "لا توجد لقاءات قادمة", "")}</div>
-    ${past.length ? `${secH("check", "السابقة")}<div class="card">${past.map(row).join("")}</div>` : ""}`;
+  const past = S.meetings.filter((m) => new Date(m.startsAt) < now).sort((a, b) => b.startsAt.localeCompare(a.startsAt)).slice(0, 30);
+  const byMonth = (list) => { let out = "", cur = ""; for (const m of list) { const k = fmtDate(m.startsAt, { month: "long", year: "numeric" });
+    if (k !== cur) { if (cur) out += "</div>"; out += `<div class="month">${esc(k)}</div><div class="card">`; cur = k; } out += schedRow(m); } return out + (cur ? "</div>" : ""); };
+  return `<div class="page-h"><div><h1>برنامج اللقاءات</h1><p>كل جمعة الساعة 6:30 مساء</p></div><button class="btn" data-act="meeting-form">${ic("plus")} لقاء</button></div>
+    <div class="row gap mb"><button class="btn ghost small grow" data-act="series-form">${ic("repeat")} إضافة عدة لقاءات أسبوعية</button>
+</div>
+    ${up.length ? byMonth(up) : `<div class="card">${empty("calendar", "لا توجد لقاءات قادمة", "اضغط «إضافة عدة لقاءات أسبوعية» لتعبئة البرنامج")}</div>`}
+    ${past.length ? `<button class="btn ghost block" data-act="toggle-past">${showPast ? "إخفاء" : "عرض"} اللقاءات السابقة (${past.length})</button>${showPast ? `<div class="card mt">${past.map(schedRow).join("")}</div>` : ""}` : ""}`;
 }
 function viewMeeting(id) {
   const m = S.meetings.find((x) => x.id === id);
@@ -387,9 +411,10 @@ function viewMeeting(id) {
   const absent = list.filter((y) => !att[y.id]);
   return `<a href="#meetings" class="back">${ic("back")} اللقاءات</a>
     <section class="profile meeting"><button class="icon-btn" data-act="meeting-form" data-id="${m.id}" aria-label="تعديل">${ic("edit")}</button>
-      <div class="bigdate">${dateBox(m.startsAt)}</div><h1>${esc(m.title)}</h1>
+      <div class="bigdate">${dateBox(m.startsAt)}</div><h1>${esc(m.topic || m.title)}</h1>
       <div class="tags"><span>${esc(fmtDate(m.startsAt, { weekday: "long", hour: "2-digit", minute: "2-digit" }))}</span>${m.location ? `<span>${ic("pin")} ${esc(m.location)}</span>` : ""}</div>
-      ${m.notes ? `<p class="soft">${esc(m.notes)}</p>` : ""}</section>
+      <div class="roles-grid one">${ROLES.map(([k, l, i]) => `<div class="${m[k] ? "" : "missing"}">${ic(i)}<span>${l}</span><b>${esc(m[k] || "لم يُحدَّد")}</b></div>`).join("")}</div>
+      ${m.notes ? `<div class="mnotes"><span>ملاحظات</span><p>${esc(m.notes)}</p></div>` : ""}</section>
     <div class="sec-h"><span class="sec-ic">${ic("check")}</span><h2>الحضور</h2><span class="count">${n} / ${list.length}</span></div>
     <div class="att-sum"><span class="ok">${ic("check")} حاضر: <b>${n}</b></span><span class="no">${ic("x")} غائب: <b>${list.length - n}</b></span></div>
     <div class="progress"><span style="width:${list.length ? (n / list.length) * 100 : 0}%"></span></div>
@@ -400,27 +425,59 @@ function viewMeeting(id) {
       <div class="person col"><div class="row">${avatar(y.name, "sm")}<a href="#y-${y.id}" class="grow name">${esc(y.name)}</a><span class="meta">${esc(first(userName(y.leaderId)))}</span></div>
       ${contactBtns(y.phone, `سلام الرب معك يا ${first(y.name)} 😊 اشتقنا لك في لقاء الشبيبة! إن شاء الرب نراك في اللقاء القادم. هل كل شيء بخير؟`)}</div>`).join("")}</div>` : ""}`;
 }
+function nameList() {
+  const names = [...new Set([...S.users.filter((u) => u.active !== false).map((u) => u.name), ...S.youth.filter((y) => y.active !== false).map((y) => y.name)])];
+  return `<datalist id="people">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>`;
+}
 function meetingForm(id) {
   const m = S.meetings.find((x) => x.id === id) || {};
-  const local = m.startsAt ? new Date(new Date(m.startsAt).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+  const local = toLocalInput(m.startsAt ? new Date(m.startsAt) : nextFriday());
   sheet(`<h2>${id ? "تعديل اللقاء" : "لقاء جديد"}</h2><form class="form">
-    <label>العنوان<input name="title" required value="${esc(m.title || "لقاء الشبيبة")}"></label>
     <label>الموعد<input name="startsAt" type="datetime-local" required value="${local}"></label>
-    <label>المكان<input name="location" value="${esc(m.location)}"></label>
-    <label>الموضوع / ملاحظات<textarea name="notes" rows="3">${esc(m.notes)}</textarea></label>
+    <label>ماذا سنفعل في اللقاء؟<textarea name="topic" rows="2" placeholder="مثال: دراسة كتاب: الثقة بالله وقت الضيق">${esc(m.topic)}</textarea></label>
+    <label>من يقود التسبيح؟<input name="worship" list="people" value="${esc(m.worship)}"></label>
+    <label>ملاحظات<textarea name="notes" rows="3">${esc(m.notes)}</textarea></label>${nameList()}
     <button class="btn block">حفظ</button>
-    ${id ? `<button type="button" class="btn ghost danger-text block" data-del>حذف اللقاء</button>` : ""}</form>`, (w, close) => {
+    ${id && isAdmin() ? `<button type="button" class="btn ghost danger-text block" data-del>حذف اللقاء</button>` : ""}</form>`, (w, close) => {
     $("form", w).onsubmit = async (e) => {
       e.preventDefault(); const f = new FormData(e.target);
-      const data = { title: f.get("title").trim(), startsAt: new Date(f.get("startsAt")).toISOString(), location: f.get("location").trim(), notes: f.get("notes").trim() };
-      if (id) await B.update("meetings", id, data); else await B.add("meetings", { ...data, attendance: {} });
-      close(); toast("تم الحفظ ✓");
+      const data = { startsAt: new Date(f.get("startsAt")).toISOString() };
+      for (const k of ["topic", "worship", "notes"]) data[k] = (f.get(k) || "").trim();
+      try { if (id) await B.update("meetings", id, data); else await B.add("meetings", { title: "لقاء الشبيبة", location: lastLocation(), ...data, attendance: {} }); close(); toast("تم الحفظ ✓"); }
+      catch (err) { toast("تعذّر الحفظ: " + (err.code || err.message)); }
     };
     const d = $("[data-del]", w);
     if (d) d.onclick = () => { close(); confirmSheet("حذف هذا اللقاء؟", async () => { await B.remove("meetings", id); location.hash = "meetings"; }); };
   });
 }
-
+function seriesForm() {
+  const start = nextFriday();
+  sheet(`<h2>إضافة لقاءات أسبوعية</h2><p class="soft small">يضيف لقاء كل أسبوع في نفس اليوم والساعة. بعدها افتح كل لقاء واكتب ماذا ستفعلون ومن يقود التسبيح.</p>
+    <form class="form"><label>أول لقاء<input name="start" type="datetime-local" required value="${toLocalInput(start)}"></label>
+    <label>عدد الأسابيع<select name="weeks">${[4, 8, 12, 16, 26].map((n) => `<option value="${n}" ${n === 8 ? "selected" : ""}>${n} أسابيع</option>`).join("")}</select></label>
+    <button class="btn block">إضافة</button></form>`, (w, close) => {
+    $("form", w).onsubmit = async (e) => {
+      e.preventDefault(); const f = new FormData(e.target); const d0 = new Date(f.get("start")); let added = 0;
+      for (let i = 0; i < +f.get("weeks"); i++) {
+        const d = new Date(d0); d.setDate(d.getDate() + 7 * i);
+        if (S.meetings.some((m) => sameDay(m.startsAt, d))) continue;
+        await B.add("meetings", { title: "لقاء الشبيبة", startsAt: d.toISOString(), location: lastLocation(), topic: "", worship: "", notes: "", attendance: {} });
+        added++;
+      }
+      close(); toast(added ? `أُضيف ${added} لقاءات ✓` : "كل هذه التواريخ موجودة مسبقا");
+    };
+  });
+}
+function shareSchedule() {
+  const up = S.meetings.filter((m) => new Date(m.startsAt) >= Date.now() - 3 * 3600000).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, 6);
+  const txt = `📅 برنامج لقاءات ${settings().groupName}\n\n` + up.map((m) => [
+    `🗓️ ${fmtDate(m.startsAt, { weekday: "long", day: "numeric", month: "long" })} – ${fmtDate(m.startsAt, { hour: "2-digit", minute: "2-digit" })}${m.location ? ` (${m.location})` : ""}`,
+    m.topic && `📖 الموضوع: ${m.topic}`, m.speaker && `🎤 الكلمة: ${m.speaker}`, m.worship && `🎵 التسبيح: ${m.worship}`,
+    m.prayer && `🙏 الصلاة: ${m.prayer}`, m.activity && `☕ ${m.activity}`].filter(Boolean).join("\n")).join("\n\n") + "\n\nنراكم هناك! 🙌";
+  sheet(`<h2>مشاركة البرنامج</h2><p class="pre">${esc(txt)}</p>
+    <a class="btn block" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">${ic("wa")} إرسال عبر واتساب</a>
+    <button class="btn ghost block" data-copy>${ic("copy")} نسخ</button>`, (w) => { $("[data-copy]", w).onclick = () => copy(txt); });
+}
 // --------------------------------------------------------------------- More
 function viewMore() {
   const perm = "Notification" in window ? Notification.permission : "unsupported";
@@ -547,6 +604,9 @@ document.addEventListener("click", async (e) => {
       case "del-verse": confirmSheet("حذف هذه الآية؟", () => B.remove("verses", id)); break;
       case "yfilter": youthFilter = t.dataset.k; route(); break;
       case "meeting-form": meetingForm(id); break;
+      case "series-form": seriesForm(); break;
+      case "share-schedule": shareSchedule(); break;
+      case "toggle-past": showPast = !showPast; route(); break;
       case "attend": { const m = S.meetings.find((x) => x.id === t.dataset.mid);
         await B.update("meetings", m.id, { attendance: { ...(m.attendance || {}), [t.dataset.yid]: t.checked } }); break; }
       case "profile-form": profileForm(); break;

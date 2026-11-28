@@ -7,7 +7,6 @@ if (!sa.project_id) { console.error("Missing FIREBASE_SERVICE_ACCOUNT secret"); 
 admin.initializeApp({ credential: admin.credential.cert(sa) });
 const db = admin.firestore();
 const FORCE = process.env.FORCE === "true";
-const SEND_HOUR = Number(process.env.SEND_HOUR || 8);
 const TZ = "Asia/Jerusalem";
 const DAY = 86400000;
 const [owner, repo] = (process.env.GITHUB_REPOSITORY || "/").split("/");
@@ -23,34 +22,49 @@ function daysToBirthday(bd, today) {
   let t = Date.UTC(y, m - 1, d); if (t < today) t = Date.UTC(y + 1, m - 1, d);
   return Math.round((t - today) / DAY);
 }
-const first = (n) => String(n || "").split(" ")[0];
+const first = (n) => String(n || "").split("@")[0].split(" ")[0];
 const names = (a, max = 3) => a.slice(0, max).map((y) => first(y.name)).join("، ") + (a.length > max ? ` و${a.length - max} آخرين` : "");
 const toIso = (v) => (v && v.toDate ? v.toDate().toISOString() : v);
 
-function buildDigest(leader, data, today) {
-  const st = data.settings; const fu = st.followupDays || 7; const pr = st.prayDays || 7;
+const days = (leader, st, key) => Number(leader[key] || st[key] || 7);
+
+// تذكير الصلاة: اللقاءات + من حان وقت الصلاة لأجلهم + آية اليوم
+function buildPrayDigest(leader, data, today) {
+  const st = data.settings; const pr = days(leader, st, "prayDays");
   const active = data.youth.filter((y) => y.active !== false);
   const mine = active.filter((y) => y.leaderId === leader.id);
-  const bToday = active.filter((y) => daysToBirthday(y.birthday, today) === 0);
-  const bTomorrow = active.filter((y) => daysToBirthday(y.birthday, today) === 1);
   const prayFor = mine.filter((y) => daysSince(y.lastPrayedAt, today) >= pr);
-  const follow = mine.filter((y) => daysSince(y.lastContactAt, today) >= fu).sort((a, b) => daysSince(b.lastContactAt, today) - daysSince(a.lastContactAt, today));
   const now = Date.now();
   const meets = data.meetings.filter((m) => { const t = new Date(m.startsAt).getTime(); return t >= now && t < now + 40 * 3600000; });
   const lines = [];
-  if (bToday.length) lines.push(`🎂 عيد ميلاد اليوم: ${names(bToday)} — أرسل تهنئة!`);
-  if (bTomorrow.length) lines.push(`🎈 غدا عيد ميلاد: ${names(bTomorrow)}`);
   for (const m of meets) {
     const when = new Intl.DateTimeFormat("ar-u-nu-latn", { timeZone: TZ, weekday: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(m.startsAt));
     lines.push(`📅 صلِّ لأجل «${m.title}» ${when}`);
   }
   if (prayFor.length) lines.push(`🙏 صلِّ اليوم لأجل: ${names(prayFor)}`);
-  if (follow.length) lines.push(`💬 تواصل مع: ${names(follow)}`);
   const verse = verseOfDay([...data.verses, ...BUILTIN_VERSES], new Date(today));
-  const title = `صباح الخير ${first(leader.name)} 🌿`;
-  if (!lines.length) return { title, body: `«${verse.text}» (${verse.ref})\nأرسلها لأحد شبابك كتشجيع.` };
+  const title = `سلام الرب معك يا ${first(leader.name)} 🌿`;
+  if (!lines.length) return { title, body: `«${verse.text}» (${verse.ref})\nأرسلها للشبيبة كتشجيع.` };
   lines.push(`📖 آية اليوم: ${verse.ref}`);
   return { title, body: lines.join("\n") };
+}
+
+// تذكير عيد الميلاد: لكل الخدام، عن كل أفراد الشبيبة الذين عيد ميلادهم اليوم
+function buildBirthdayDigest(data, today) {
+  const b = data.youth.filter((y) => y.active !== false && daysToBirthday(y.birthday, today) === 0);
+  if (!b.length) return null;
+  const ageOf = (bd) => new Date(today).getUTCFullYear() - Number(bd.split("-")[0]);
+  const list = b.map((y) => `${y.name} (${ageOf(y.birthday)} سنة)`).join("، ");
+  return { title: "🎂 عيد ميلاد اليوم", body: `اليوم عيد ميلاد ${list}.\nأرسل تهنئة وبركة 🎉` };
+}
+
+// تذكير التواصل: فقط من حان موعد التواصل معهم من المعيّنين لهذا الخادم
+function buildContactDigest(leader, data, today) {
+  const fu = days(leader, data.settings, "followupDays");
+  const follow = data.youth.filter((y) => y.active !== false && y.leaderId === leader.id && daysSince(y.lastContactAt, today) >= fu)
+    .sort((a, b) => daysSince(b.lastContactAt, today) - daysSince(a.lastContactAt, today));
+  if (!follow.length) return null;
+  return { title: "💬 وقت التواصل", body: `تواصل اليوم مع: ${names(follow, 4)}\nرسالة قصيرة أو اتصال يصنع فرقا.` };
 }
 
 async function sendTo(uid, tokens, msg) {
@@ -69,25 +83,41 @@ async function sendTo(uid, tokens, msg) {
 (async () => {
   const p = jParts();
   const todayStr = `${p.year}-${p.month}-${p.day}`;
+  const hour = +p.hour;
+  const nowMin = hour * 60 + Number(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, minute: "2-digit" }).format(new Date()));
   const today = Date.UTC(+p.year, p.month - 1, +p.day);
-  const guard = db.doc("system/reminders");
-  if (!FORCE) {
-    if (+p.hour < SEND_HOUR) return console.log(`Too early in Jerusalem (${p.hour}:00) — skipping.`);
-    const g = await guard.get();
-    if (g.exists && g.data().lastDate === todayStr) return console.log("Already sent today — skipping.");
-  }
+  const guardRef = db.doc("system/reminders");
+  const g = await guardRef.get();
+  const sentMap = (g.exists && g.data().sent) || {};
   const cols = ["users", "youth", "meetings", "prayers", "verses", "settings", "tokens"];
   const snaps = await Promise.all(cols.map((c) => db.collection(c).get()));
   const rows = (s) => s.docs.map((d) => { const o = { id: d.id, ...d.data() }; for (const k in o) o[k] = toIso(o[k]); return o; });
   const data = { users: rows(snaps[0]), youth: rows(snaps[1]), meetings: rows(snaps[2]), prayers: rows(snaps[3]), verses: rows(snaps[4]),
     settings: rows(snaps[5]).find((x) => x.id === "app") || {}, tokens: Object.fromEntries(snaps[6].docs.map((d) => [d.id, d.data().tokens || []])) };
-  let sent = 0;
+  const sentC = (g.exists && g.data().sentContact) || {};
+  const sentB = (g.exists && g.data().sentBirthday) || {};
+  const bdayMsg = buildBirthdayDigest(data, today);
+  let sent = 0, due = 0;
   for (const leader of data.users.filter((u) => u.active !== false)) {
-    try { sent += await sendTo(leader.id, data.tokens[leader.id], buildDigest(leader, data, today)); }
-    catch (e) { console.error("send failed", leader.id, e.message); }
+    const tokens = data.tokens[leader.id];
+    // كل خادم يختار ساعة كل تذكير؛ يُرسل مرة واحدة يوميا عند حلول ساعته أو بعدها.
+    if (FORCE || (leader.notifyOn !== false && hour >= (leader.notifyHour ?? 8) && sentMap[leader.id] !== todayStr)) {
+      due++;
+      try { sent += await sendTo(leader.id, tokens, buildPrayDigest(leader, data, today)); sentMap[leader.id] = todayStr; }
+      catch (e) { console.error("pray send failed", leader.id, e.message); }
+    }
+    if (FORCE || (leader.bdayOn !== false && nowMin >= (leader.bdayMin ?? 630) && sentB[leader.id] !== todayStr)) {
+      try { if (bdayMsg) { due++; sent += await sendTo(leader.id, tokens, bdayMsg); } sentB[leader.id] = todayStr; }
+      catch (e) { console.error("birthday send failed", leader.id, e.message); }
+    }
+    if (FORCE || (leader.contactOn !== false && hour >= (leader.contactHour ?? 17) && sentC[leader.id] !== todayStr)) {
+      const msg = buildContactDigest(leader, data, today);
+      try { if (msg) { due++; sent += await sendTo(leader.id, tokens, msg); } sentC[leader.id] = todayStr; }
+      catch (e) { console.error("contact send failed", leader.id, e.message); }
+    }
   }
-  await guard.set({ lastDate: todayStr, sent, at: new Date().toISOString() });
-  console.log(`Sent ${sent} notifications to ${data.users.length} leaders.`);
+  await guardRef.set({ sent: sentMap, sentContact: sentC, sentBirthday: sentB, lastRun: new Date().toISOString() }, { merge: true });
+  console.log(`Jerusalem ${hour}:00 — ${due} reminders due, ${sent} notifications delivered.`);
 })().catch((e) => { console.error(e); process.exit(1); });
 
-module.exports = { buildDigest };
+module.exports = { buildPrayDigest, buildContactDigest, buildBirthdayDigest };

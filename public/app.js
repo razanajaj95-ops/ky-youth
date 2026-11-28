@@ -8,7 +8,9 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const LOC = "ar-u-nu-latn";
 const fmtDate = (iso, o = { day: "numeric", month: "long" }) => (iso ? new Intl.DateTimeFormat(LOC, o).format(new Date(iso)) : "");
 const fmtDT = (iso) => fmtDate(iso, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
-const first = (n) => String(n || "").split(" ")[0];
+const first = (n) => String(n || "").split("@")[0].split(" ")[0];
+const timeLabel = (m) => { const h = Math.floor(m / 60), mm = String(m % 60).padStart(2, "0"); return `${h > 12 ? h - 12 : h}:${mm} ${h < 12 ? "صباحا" : h < 17 ? "ظهرا" : "مساء"}`; };
+const hourLabel = (h) => `${h > 12 ? h - 12 : h}:00 ${h < 12 ? "صباحا" : h < 17 ? "ظهرا" : "مساء"}`;
 const ago = (iso) => {
   const d = daysSince(iso);
   if (d === Infinity) return "لم يُسجَّل بعد";
@@ -58,6 +60,9 @@ const LOG_TYPES = { text: ["chat", "رسالة"], call: ["phone", "مكالمة"
 const S = { me: null, uid: null, users: [], youth: [], meetings: [], prayers: [], verses: [], invites: [], settings: [] };
 let B;
 const settings = () => S.settings.find((x) => x.id === "app") || { followupDays: 7, prayDays: 7, groupName: "شبيبة الكنيسة المعمدانية" };
+const FREQ = [[1, "كل يوم"], [2, "كل يومين"], [3, "كل 3 أيام"], [7, "كل أسبوع"], [14, "كل أسبوعين"], [30, "كل شهر"]];
+const prefDays = (u, key) => Number((u && u[key]) || settings()[key] || 7);
+const myPrefs = () => ({ prayDays: prefDays(S.me, "prayDays"), followupDays: prefDays(S.me, "followupDays") });
 const isAdmin = () => S.me?.role === "admin";
 const userName = (id) => S.users.find((u) => u.id === id)?.name || "—";
 const allVerses = () => [...S.verses.map((v) => ({ ...v, custom: true })), ...BUILTIN_VERSES];
@@ -99,9 +104,9 @@ const contactBtns = (phone, text) => phone ? `<div class="cbtns">
   <a class="cbtn" href="${telLink(phone)}" aria-label="اتصال">${ic("phone")}<span>اتصال</span></a>
   <a class="cbtn" href="${smsLink(phone, text)}" aria-label="رسالة">${ic("mail")}<span>SMS</span></a></div>` : `<span class="muted small">لا يوجد رقم هاتف</span>`;
 const secH = (icon, title, count, tone = "") => `<div class="sec-h"><span class="sec-ic ${tone}">${ic(icon)}</span><h2>${title}</h2>${count ? `<span class="count">${count}</span>` : ""}</div>`;
-const msgFollow = (y) => `مرحبا ${first(y.name)}، كيف حالك؟ 😊 حبيت أطمّن عليك. في شي تحب نصلي لأجله؟`;
-const msgBirthday = (y) => `كل عام وأنت بخير يا ${first(y.name)}! 🎉 الله يباركك في سنتك الجديدة.\n\n"${BIRTHDAY_VERSE.text}"\n(${BIRTHDAY_VERSE.ref})`;
-const msgVerse = (y, v) => `${y ? `مرحبا ${first(y.name)} 🌿\n` : ""}"${v.text}"\n(${v.ref})`;
+const msgFollow = (y) => `سلام الرب معك يا ${first(y.name)} 😊 حبيت أطمّن عليك، كيف حالك؟ في شي تحب نصلي لأجله؟`;
+const msgBirthday = (y) => `كل عام وأنت بخير يا ${first(y.name)}! 🎉 الرب يباركك ويحفظك في سنتك الجديدة.\n\n"${BIRTHDAY_VERSE.text}"\n(${BIRTHDAY_VERSE.ref})`;
+const msgVerse = (y, v) => `${y ? `سلام الرب معك يا ${first(y.name)} 🌿\n` : "سلام الرب معكم 🌿\n"}"${v.text}"\n(${v.ref})`;
 
 // --------------------------------------------------------------------- Router
 const routes = { today: viewToday, youth: viewYouthList, y: viewYouth, meetings: viewMeetings, m: viewMeeting, verses: viewVerses, more: viewMore, admin: viewAdmin };
@@ -129,13 +134,13 @@ function shell() {
       <div class="sub">الكنيسة الإنجيلية المعمدانية · كفرياسيف</div></div>
       ${DEMO ? `<span class="demo-pill">تجربة</span>` : ""}</header>
     <main id="main"></main>
-    <nav class="tabbar">${tab("today", "home", "اليوم")}${tab("youth", "users", "الشباب")}${tab("meetings", "calendar", "اللقاءات")}${tab("verses", "book", "آيات")}${tab("more", "more", "المزيد")}</nav>`;
+    <nav class="tabbar">${tab("today", "home", "اليوم")}${tab("youth", "users", "الشبيبة")}${tab("meetings", "calendar", "اللقاءات")}${tab("verses", "book", "آيات")}${tab("more", "more", "المزيد")}</nav>`;
   route();
 }
 
 // --------------------------------------------------------------------- Today
 function viewToday() {
-  const T = computeToday({ youth: S.youth, meetings: S.meetings, prayers: S.prayers, settings: settings(), uid: S.uid });
+  const T = computeToday({ youth: S.youth, meetings: S.meetings, prayers: S.prayers, settings: myPrefs(), uid: S.uid });
   const v = todayVerse();
   const doneToday = T.mine.filter((y) => daysSince(y.lastPrayedAt) === 0).length + T.mine.filter((y) => daysSince(y.lastContactAt) === 0).length;
   const remaining = T.prayFor.length + T.followUp.length;
@@ -147,8 +152,8 @@ function viewToday() {
   return `
     <section class="hero">
       <div class="hero-txt"><div class="eyebrow">${esc(fmtDate(new Date().toISOString(), { weekday: "long", day: "numeric", month: "long" }))}</div>
-        <h1>${greet}، ${esc(first(S.me.name))}</h1>
-        <p>${remaining ? `لديك <b>${remaining}</b> ${remaining === 1 ? "مهمة" : "مهام"} رعاية اليوم` : "أنجزت كل مهام اليوم — بارك الله تعبك"}</p></div>
+        <h1>${greet}، ${esc(S.me.name)}</h1>
+        ${remaining ? `<p>لديك <b>${remaining}</b> ${remaining === 1 ? "مهمة" : "مهام"} رعاية اليوم</p>` : ""}</div>
       <div class="ring" style="--p:${pct}"><div><b>${doneToday}</b><span>/ ${total}</span></div></div>
       <div class="hero-stats">
         <div><b>${T.birthdaysToday.length}</b><span>${ic("cake")} أعياد ميلاد</span></div>
@@ -161,21 +166,21 @@ function viewToday() {
     <section class="verse">
       <div class="verse-top"><span class="eyebrow gold">آية اليوم</span><span class="qmark">”</span></div>
       <p class="vtext">${esc(v.text)}</p><div class="vref">${esc(v.ref)}</div>
-      <div class="row gap"><button class="btn light" data-act="send-verse" data-ref="${esc(v.ref)}">${ic("send")} أرسلها لشاب</button>
+      <div class="row gap"><button class="btn light" data-act="send-verse" data-ref="${esc(v.ref)}">${ic("send")} أرسلها للشبيبة</button>
       <button class="btn glass" data-act="copy-verse" data-ref="${esc(v.ref)}">${ic("copy")} نسخ</button></div>
     </section>
 
     ${T.birthdaysToday.map((y) => `<section class="bday">
       <div class="confetti"></div>
       <div class="row">${avatar(y.name, "lg ring-gold")}<div class="grow"><div class="eyebrow gold">عيد ميلاد اليوم</div>
-        <a href="#y-${y.id}" class="bname">${esc(y.name)}</a><div class="small soft">يكمل ${ageOn(y.birthday) ?? ""} سنة · القائد: ${esc(userName(y.leaderId))}</div></div>${ic("cake", "big")}</div>
+        <a href="#y-${y.id}" class="bname">${esc(y.name)}</a><div class="small soft">يكمل ${ageOn(y.birthday) ?? ""} سنة · الخادم: ${esc(userName(y.leaderId))}</div></div>${ic("cake", "big")}</div>
       ${y.phone ? `<a class="btn light block" href="${waLink(y.phone, msgBirthday(y))}" target="_blank" rel="noopener">${ic("wa")} أرسل تهنئة مع بركة</a>` : ""}
     </section>`).join("")}
 
     ${T.upcomingMeetings.length ? `${secH("calendar", "صلِّ لأجل اللقاء", "", "red")}<div class="card">${T.upcomingMeetings.map((m) => `
       <a class="person link" href="#m-${m.id}">${dateBox(m.startsAt)}<div class="grow"><div class="name">${esc(m.title)}</div>
       <div class="meta">${esc(fmtDate(m.startsAt, { weekday: "long", hour: "2-digit", minute: "2-digit" }))}${m.location ? " · " + esc(m.location) : ""}</div></div>${ic("chev", "dim")}</a>`).join("")}
-      <p class="hint">${ic("heart")} صلِّ أن يعمل الرب في قلوب الشباب، وأن يعطي الخدام حكمة، وأن يحضر الجميع.</p></div>` : ""}
+      <p class="hint">${ic("heart")} صلِّ أن يعمل الروح القدس في قلوب الشبيبة، وأن يعطي الرب الخدام حكمة، وأن يحضر الجميع.</p></div>` : ""}
 
     ${secH("heart", "صلِّ اليوم لأجل", T.prayFor.length, "red")}
     <div class="card">${T.prayFor.length ? T.prayFor.map((y) => `
@@ -183,7 +188,7 @@ function viewToday() {
         <div class="meta">آخر صلاة: ${ago(y.lastPrayedAt)}</div>
         ${prayersOf(y.id).map((p) => `<div class="req">${esc(p.text)}</div>`).join("")}</div>
         <button class="btn-pray" data-act="prayed" data-id="${y.id}">${ic("check")}صلّيت</button></div>`).join("")
-      : empty("heart", "صلّيت لكل شباب مجموعتك مؤخرا", "بارك الله فيك!")}</div>
+      : empty("heart", "صلّيت لأجل كل أفراد مجموعتك مؤخرا", "الرب يسمع ويستجيب")}</div>
 
     ${secH("chat", "تواصل مع", T.followUp.length)}
     <div class="card">${T.followUp.length ? T.followUp.map((y) => `
@@ -191,22 +196,25 @@ function viewToday() {
         <div class="meta"><span class="dot warn"></span>آخر تواصل: ${ago(y.lastContactAt)}</div></div>
         <button class="btn small ghost" data-act="log" data-id="${y.id}">${ic("check")} تم</button></div>
         ${contactBtns(y.phone, msgFollow(y))}</div>`).join("")
-      : empty("check", "تواصلت مع الجميع مؤخرا", "استمر بالعمل الرائع 👏")}</div>
+      : empty("check", "تواصلت مع الجميع مؤخرا", "الرب يقوّيك في خدمتك")}</div>
 
     ${T.birthdaysSoon.length ? `${secH("cake", "أعياد ميلاد قريبة", "", "gold")}<div class="card">${T.birthdaysSoon.map((y) => {
       const d = daysToBirthday(y.birthday);
       return `<a class="person link" href="#y-${y.id}">${avatar(y.name)}<div class="grow"><div class="name">${esc(y.name)}</div>
         <div class="meta">${esc(fmtDate(y.birthday))}</div></div><span class="pill gold">${d === 1 ? "غدا" : `بعد ${d} أيام`}</span></a>`; }).join("")}</div>` : ""}
 
-    ${!T.mine.length ? `<div class="card">${empty("users", "لم يُعيَّن لك شباب بعد", isAdmin() ? `<a href="#youth">أضف الشباب الآن</a>` : "اطلب من المسؤول تعيين شباب لك.")}</div>` : ""}`;
+    ${!T.mine.length ? `<div class="card">${empty("users", "لم يُعيَّن لك أحد من الشبيبة بعد", isAdmin() ? `<a href="#youth">أضف الشبيبة الآن</a>` : "اطلب من المسؤول أن يعيّن لك أفرادا من الشبيبة.")}</div>` : ""}`;
 }
 const empty = (icon, title, sub) => `<div class="empty">${ic(icon)}<b>${title}</b><span>${sub}</span></div>`;
+const pastMeetings = () => S.meetings.filter((m) => new Date(m.startsAt) <= Date.now()).sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+const attStat = (yid) => { const pm = pastMeetings().slice(0, 6); if (!pm.length) return "";
+  const n = pm.filter((m) => (m.attendance || {})[yid]).length; return `<div><span>حضور اللقاءات</span><b>${n} من ${pm.length}</b></div>`; };
 const dateBox = (iso) => `<div class="datebox"><b>${new Date(iso).getDate()}</b><span>${esc(fmtDate(iso, { month: "short" }))}</span></div>`;
 
 // --------------------------------------------------------------------- Youth
 let youthFilter = "mine", youthQuery = "";
 function viewYouthList() {
-  const fu = settings().followupDays || 7;
+  const fuOf = (y) => prefDays(S.users.find((u) => u.id === y.leaderId), "followupDays");
   let list = S.youth.filter((y) => y.active !== false);
   if (youthFilter === "mine") list = list.filter((y) => y.leaderId === S.uid);
   if (youthFilter === "inactive") list = S.youth.filter((y) => y.active === false);
@@ -214,26 +222,26 @@ function viewYouthList() {
   list.sort((a, b) => a.name.localeCompare(b.name, "ar"));
   const f = (k, l) => `<button class="seg ${youthFilter === k ? "on" : ""}" data-act="yfilter" data-k="${k}">${l}</button>`;
   return `
-    <div class="page-h"><div><h1>الشباب</h1><p>${S.youth.filter((y) => y.active !== false).length} في المجموعة</p></div><button class="btn" data-act="youth-form">${ic("plus")} إضافة</button></div>
+    <div class="page-h"><div><h1>الشبيبة</h1><p>${S.youth.filter((y) => y.active !== false).length} في المجموعة</p></div><button class="btn" data-act="youth-form">${ic("plus")} إضافة</button></div>
     <label class="search">${ic("search")}<input placeholder="ابحث بالاسم…" value="${esc(youthQuery)}" data-input="ysearch"></label>
     <div class="segs">${f("mine", "مجموعتي")}${f("all", "الكل")}${f("inactive", "غير نشط")}</div>
     <div class="card">${list.length ? list.map((y) => {
-      const late = daysSince(y.lastContactAt) >= fu && y.active !== false;
+      const late = daysSince(y.lastContactAt) >= fuOf(y) && y.active !== false;
       return `<a class="person link" href="#y-${y.id}">${avatar(y.name)}
         <div class="grow"><div class="name">${esc(y.name)}</div>
         <div class="meta"><span class="dot ${late ? "warn" : "ok"}"></span>${esc(first(userName(y.leaderId)))}${y.grade ? " · " + esc(y.grade) : ""}${late ? " · يحتاج متابعة" : ""}</div></div>
         ${ic("chev", "dim")}</a>`; }).join("")
-      : empty("users", "لا يوجد شباب هنا بعد", youthFilter === "mine" ? "اضغط «إضافة» لإضافة أول شاب" : "")}</div>`;
+      : empty("users", "لا يوجد أحد هنا بعد", youthFilter === "mine" ? "اضغط «إضافة» لإضافة أول عضو في الشبيبة" : "")}</div>`;
 }
 
 function viewYouth(id) {
   const y = S.youth.find((x) => x.id === id);
-  if (!y) return `<a href="#youth" class="back">${ic("back")} الشباب</a>${empty("users", "غير موجود", "")}`;
+  if (!y) return `<a href="#youth" class="back">${ic("back")} الشبيبة</a>${empty("users", "غير موجود", "")}`;
   const prs = S.prayers.filter((p) => p.youthId === id).sort((a, b) => (a.status === "answered") - (b.status === "answered"));
   setTimeout(() => loadLogs(id), 0);
   const age = ageOn(y.birthday);
   return `
-    <a href="#youth" class="back">${ic("back")} الشباب</a>
+    <a href="#youth" class="back">${ic("back")} الشبيبة</a>
     <section class="profile">
       ${canEditYouth(y) ? `<button class="icon-btn" data-act="youth-form" data-id="${y.id}" aria-label="تعديل">${ic("edit")}</button>` : ""}
       ${avatar(y.name, "xl ring-gold")}
@@ -246,7 +254,7 @@ function viewYouth(id) {
       <button data-act="prayed" data-id="${y.id}"><span class="red">${ic("heart")}</span>صلّيت لأجله</button>
       <button data-act="send-verse" data-yid="${y.id}"><span class="gold">${ic("book")}</span>أرسل آية</button>
     </div>
-    <div class="kv"><div><span>آخر تواصل</span><b>${ago(y.lastContactAt)}</b></div><div><span>آخر صلاة</span><b>${ago(y.lastPrayedAt)}</b></div></div>
+    <div class="kv"><div><span>آخر تواصل</span><b>${ago(y.lastContactAt)}</b></div><div><span>آخر صلاة</span><b>${ago(y.lastPrayedAt)}</b></div>${attStat(y.id)}</div>
     ${y.notes || y.parentPhone ? `<div class="card pad">${y.notes ? `<div class="label">ملاحظات</div><p class="notes">${esc(y.notes)}</p>` : ""}
       ${y.parentPhone ? `<div class="label">ولي الأمر</div><div class="row between"><span>${esc(y.parentName || "")}</span><a class="pill" href="${telLink(y.parentPhone)}">${ic("phone")} ${esc(y.parentPhone)}</a></div>` : ""}</div>` : ""}
     <div class="sec-h"><span class="sec-ic red">${ic("heart")}</span><h2>طلبات الصلاة</h2><button class="btn small ghost push" data-act="prayer-form" data-yid="${y.id}">${ic("plus")} طلب</button></div>
@@ -268,7 +276,7 @@ async function loadLogs(id) {
 function youthForm(id) {
   const y = S.youth.find((x) => x.id === id) || { leaderId: S.uid, active: true };
   const leaders = S.users.filter((u) => u.active !== false);
-  sheet(`<h2>${id ? "تعديل البيانات" : "إضافة شاب/ة"}</h2>
+  sheet(`<h2>${id ? "تعديل البيانات" : "إضافة عضو للشبيبة"}</h2>
     <form class="form">
       <label>الاسم الكامل<input name="name" required value="${esc(y.name)}"></label>
       <div class="row gap"><label class="grow">تاريخ الميلاد<input name="birthday" type="date" value="${esc(y.birthday)}"></label>
@@ -276,7 +284,7 @@ function youthForm(id) {
       <label>رقم الهاتف<input name="phone" type="tel" inputmode="tel" placeholder="05x-xxxxxxx" value="${esc(y.phone)}"></label>
       <div class="row gap"><label class="grow">اسم ولي الأمر<input name="parentName" value="${esc(y.parentName)}"></label>
       <label class="grow">هاتف ولي الأمر<input name="parentPhone" type="tel" value="${esc(y.parentPhone)}"></label></div>
-      <label>القائد المسؤول<select name="leaderId" ${isAdmin() ? "" : "disabled"}>${leaders.map((u) => `<option value="${u.id}" ${u.id === y.leaderId ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select></label>
+      <label>الخادم المسؤول<select name="leaderId" ${isAdmin() ? "" : "disabled"}>${leaders.map((u) => `<option value="${u.id}" ${u.id === y.leaderId ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select></label>
       <label>ملاحظات<textarea name="notes" rows="3" placeholder="اهتماماته، وضع العائلة، أمور للمتابعة…">${esc(y.notes)}</textarea></label>
       <label class="switch"><input type="checkbox" name="active" ${y.active !== false ? "checked" : ""}><span></span> نشط في المجموعة</label>
       <button class="btn block">حفظ</button>
@@ -325,7 +333,7 @@ function prayerForm(yid) {
 // --------------------------------------------------------------------- Verses
 function viewVerses() {
   const v = todayVerse();
-  return `<div class="page-h"><div><h1>آيات للتشجيع</h1><p>أرسل كلمة من الله لأحد الشباب</p></div>${isAdmin() ? `<button class="btn" data-act="verse-form">${ic("plus")} آية</button>` : ""}</div>
+  return `<div class="page-h"><div><h1>آيات للتشجيع</h1><p>ترجمة فاندايك · أرسل كلمة الرب للشبيبة</p></div>${isAdmin() ? `<button class="btn" data-act="verse-form">${ic("plus")} آية</button>` : ""}</div>
     ${allVerses().map((x) => `<section class="vcard ${x.ref === v.ref ? "today" : ""}">
       ${x.ref === v.ref ? `<span class="pill red">آية اليوم</span>` : ""}
       <p class="vtext">${esc(x.text)}</p><div class="row between"><div class="vref">${esc(x.ref)}</div>
@@ -346,10 +354,10 @@ function sendVerse(ref, yid) {
   const row = (y) => `<a class="person link" href="${y.phone ? waLink(y.phone, msgVerse(y, v)) : "#"}" target="_blank" rel="noopener">${avatar(y.name)}<div class="grow name">${esc(y.name)}</div><span class="cbtn wa sm">${ic("wa")}</span></a>`;
   sheet(`<h2>أرسل الآية إلى…</h2><div class="quote-mini">${esc(v.text)}<span>${esc(v.ref)}</span></div>
     <a class="btn ghost block" href="https://wa.me/?text=${encodeURIComponent(msgVerse(null, v))}" target="_blank" rel="noopener">${ic("users")} مشاركة في مجموعة واتساب</a>
-    ${mine.length ? `<div class="label mt">مجموعتي</div>${mine.map(row).join("")}` : ""}${others.length ? `<div class="label mt">شباب آخرون</div>${others.map(row).join("")}` : ""}`);
+    ${mine.length ? `<div class="label mt">مجموعتي</div>${mine.map(row).join("")}` : ""}${others.length ? `<div class="label mt">باقي الشبيبة</div>${others.map(row).join("")}` : ""}`);
 }
 function verseForm() {
-  sheet(`<h2>إضافة آية</h2><form class="form"><label>الشاهد<input name="ref" placeholder="مثال: يوحنا 14: 27" required></label>
+  sheet(`<h2>إضافة آية</h2><form class="form"><p class="hint">يرجى إضافة الآيات من ترجمة فاندايك فقط.</p><label>الشاهد<input name="ref" placeholder="مثال: يوحنا 14: 27" required></label>
     <label>نص الآية<textarea name="text" rows="4" required></textarea></label><button class="btn block">إضافة</button></form>`, (w, close) => {
     $("form", w).onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target);
       await B.add("verses", { ref: f.get("ref").trim(), text: f.get("text").trim() }); close(); toast("أُضيفت الآية ✓"); };
@@ -364,7 +372,7 @@ function viewMeetings() {
   const row = (m) => { const n = Object.values(m.attendance || {}).filter(Boolean).length;
     return `<a class="person link" href="#m-${m.id}">${dateBox(m.startsAt)}
     <div class="grow"><div class="name">${esc(m.title)}</div><div class="meta">${esc(fmtDate(m.startsAt, { weekday: "long", hour: "2-digit", minute: "2-digit" }))}${m.location ? " · " + esc(m.location) : ""}</div></div>
-    ${n ? `<span class="pill">${n} حضور</span>` : ic("chev", "dim")}</a>`; };
+    ${new Date(m.startsAt) <= Date.now() ? `<span class="pill okp">${n} حاضر</span>` : ic("chev", "dim")}</a>`; };
   return `<div class="page-h"><div><h1>اللقاءات</h1><p>يصل للقادة تذكير للصلاة لأجل كل لقاء</p></div><button class="btn" data-act="meeting-form">${ic("plus")} لقاء</button></div>
     ${secH("calendar", "القادمة", "", "red")}<div class="card">${up.length ? up.map(row).join("") : empty("calendar", "لا توجد لقاءات قادمة", "")}</div>
     ${past.length ? `${secH("check", "السابقة")}<div class="card">${past.map(row).join("")}</div>` : ""}`;
@@ -374,16 +382,23 @@ function viewMeeting(id) {
   if (!m) return empty("calendar", "غير موجود", "");
   const att = m.attendance || {};
   const list = S.youth.filter((y) => y.active !== false).sort((a, b) => a.name.localeCompare(b.name, "ar"));
-  const n = Object.values(att).filter(Boolean).length;
+  const n = list.filter((y) => att[y.id]).length;
+  const started = new Date(m.startsAt) <= Date.now();
+  const absent = list.filter((y) => !att[y.id]);
   return `<a href="#meetings" class="back">${ic("back")} اللقاءات</a>
     <section class="profile meeting"><button class="icon-btn" data-act="meeting-form" data-id="${m.id}" aria-label="تعديل">${ic("edit")}</button>
       <div class="bigdate">${dateBox(m.startsAt)}</div><h1>${esc(m.title)}</h1>
       <div class="tags"><span>${esc(fmtDate(m.startsAt, { weekday: "long", hour: "2-digit", minute: "2-digit" }))}</span>${m.location ? `<span>${ic("pin")} ${esc(m.location)}</span>` : ""}</div>
       ${m.notes ? `<p class="soft">${esc(m.notes)}</p>` : ""}</section>
     <div class="sec-h"><span class="sec-ic">${ic("check")}</span><h2>الحضور</h2><span class="count">${n} / ${list.length}</span></div>
+    <div class="att-sum"><span class="ok">${ic("check")} حاضر: <b>${n}</b></span><span class="no">${ic("x")} غائب: <b>${list.length - n}</b></span></div>
     <div class="progress"><span style="width:${list.length ? (n / list.length) * 100 : 0}%"></span></div>
+    <p class="hint">${ic("check")} اضغط على الاسم لتسجيله حاضرا. من لم يُحدَّد يُعتبر غائبا.</p>
     <div class="card">${list.map((y) => `<label class="person check-row"><input type="checkbox" data-act="attend" data-mid="${m.id}" data-yid="${y.id}" ${att[y.id] ? "checked" : ""}><span class="cb">${ic("check")}</span>
-        ${avatar(y.name, "sm")}<span class="grow name">${esc(y.name)}</span><span class="meta">${esc(first(userName(y.leaderId)))}</span></label>`).join("")}</div>`;
+        ${avatar(y.name, "sm")}<span class="grow name">${esc(y.name)}</span><span class="pill ${att[y.id] ? "okp" : ""}">${att[y.id] ? "حاضر" : "غائب"}</span></label>`).join("")}</div>
+    ${started && absent.length ? `${secH("chat", "الغائبون — تواصل معهم", absent.length, "red")}<div class="card">${absent.map((y) => `
+      <div class="person col"><div class="row">${avatar(y.name, "sm")}<a href="#y-${y.id}" class="grow name">${esc(y.name)}</a><span class="meta">${esc(first(userName(y.leaderId)))}</span></div>
+      ${contactBtns(y.phone, `سلام الرب معك يا ${first(y.name)} 😊 اشتقنا لك في لقاء الشبيبة! إن شاء الرب نراك في اللقاء القادم. هل كل شيء بخير؟`)}</div>`).join("")}</div>` : ""}`;
 }
 function meetingForm(id) {
   const m = S.meetings.find((x) => x.id === id) || {};
@@ -413,47 +428,63 @@ function viewMore() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
   const row = (icon, title, sub, attrs, tone = "") => `<${attrs.startsWith("href") ? "a" : "button"} class="menu" ${attrs}><span class="sec-ic ${tone}">${ic(icon)}</span><div class="grow"><b>${title}</b>${sub ? `<span>${sub}</span>` : ""}</div>${ic("chev", "dim")}</${attrs.startsWith("href") ? "a" : "button"}>`;
   return `<section class="profile me">${avatar(S.me.name, "xl ring-gold")}<h1>${esc(S.me.name)}</h1>
-      <div class="tags"><span>${isAdmin() ? `${ic("shield")} مسؤول` : `${ic("user")} قائد`}</span><span dir="ltr">${esc(S.me.email)}</span></div>
+      <div class="tags"><span>${isAdmin() ? `${ic("shield")} مسؤول` : `${ic("user")} خادم`}</span><span dir="ltr">${esc(S.me.email)}</span></div>
       <button class="btn glass small" data-act="profile-form">${ic("edit")} تعديل الحساب</button></section>
-    ${secH("bell", "الإشعارات", "", "red")}<div class="card pad">
+    ${secH("cake", "تذكير أعياد الميلاد", "", "gold")}<div class="card pad">
+      <div class="pref"><label class="switch"><input type="checkbox" data-pref="bdayOn" ${S.me.bdayOn !== false ? "checked" : ""}><span></span> تشغيل</label>
+      <label class="time-pick">الوقت<select data-pref="bdayMin" ${S.me.bdayOn === false ? "disabled" : ""}>${Array.from({ length: 33 }, (_, i) => 360 + i * 30).map((m) => `<option value="${m}" ${m === (S.me.bdayMin ?? 630) ? "selected" : ""}>${timeLabel(m)}</option>`).join("")}</select></label></div>
+      <p class="hint">${ic("cake")} يصلك إشعار في يوم عيد ميلاد أي فرد من الشبيبة (وليس فقط المعيّنين لك).</p></div>
+    ${secH("heart", "تذكير الصلاة", "", "red")}<div class="card pad">
+      <div class="pref"><label class="switch"><input type="checkbox" data-pref="notifyOn" ${S.me.notifyOn !== false ? "checked" : ""}><span></span> تشغيل</label>
+      <label class="time-pick">الوقت<select data-pref="notifyHour" ${S.me.notifyOn === false ? "disabled" : ""}>${Array.from({ length: 18 }, (_, i) => i + 5).map((h) => `<option value="${h}" ${h === (S.me.notifyHour ?? 8) ? "selected" : ""}>${hourLabel(h)}</option>`).join("")}</select></label></div>
+      <label class="time-pick wide">صلِّ لأجل كل فرد من مجموعتك<select data-pref="prayDays">${FREQ.map(([d, l]) => `<option value="${d}" ${d === prefDays(S.me, "prayDays") ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <p class="hint">${ic("calendar")} يتضمن هذا التذكير أيضا اللقاءات القريبة وآية اليوم.</p></div>
+    ${secH("chat", "تذكير التواصل", "", "gold")}<div class="card pad">
+      <div class="pref"><label class="switch"><input type="checkbox" data-pref="contactOn" ${S.me.contactOn !== false ? "checked" : ""}><span></span> تشغيل</label>
+      <label class="time-pick">الوقت<select data-pref="contactHour" ${S.me.contactOn === false ? "disabled" : ""}>${Array.from({ length: 18 }, (_, i) => i + 5).map((h) => `<option value="${h}" ${h === (S.me.contactHour ?? 17) ? "selected" : ""}>${hourLabel(h)}</option>`).join("")}</select></label></div>
+      <label class="time-pick wide">تواصل مع كل فرد من مجموعتك<select data-pref="followupDays">${FREQ.map(([d, l]) => `<option value="${d}" ${d === prefDays(S.me, "followupDays") ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <p class="hint">${ic("chat")} يصلك فقط عندما يحين موعد التواصل مع أحد المعيّنين لك.</p></div>
+    ${secH("bell", "الإشعارات على هذا الجهاز", "")}<div class="card pad">
       ${DEMO ? `<p class="muted small">الإشعارات تعمل بعد ربط التطبيق بـ Firebase (راجع دليل الإعداد).</p>`
-      : perm === "granted" ? `<p class="okline">${ic("check")} الإشعارات مفعّلة — تصلك كل صباح الساعة 8:00</p><div class="row gap"><button class="btn small ghost" data-act="push-test">إشعار تجريبي</button><button class="btn small ghost" data-act="push-on">تحديث هذا الجهاز</button></div>`
+      : perm === "granted" ? `<p class="okline">${ic("check")} الإشعارات مفعّلة على هذا الجهاز</p><div class="row gap"><button class="btn small ghost" data-act="push-test">إشعار تجريبي</button><button class="btn small ghost" data-act="push-on">تحديث هذا الجهاز</button></div>`
       : ios && !standalone ? `<p>على الآيفون: أضف التطبيق للشاشة الرئيسية أولا (انظر الخطوات أدناه)، ثم افتحه من هناك وفعّل الإشعارات.</p>`
       : `<p class="muted small">تذكير يومي بأعياد الميلاد والصلاة والمتابعة.</p><button class="btn block" data-act="push-on">${ic("bell")} تفعيل الإشعارات</button>`}</div>
     ${!standalone ? `${secH("install", "ثبّت التطبيق على هاتفك", "", "gold")}<div class="card pad steps">
       <div><b>آيفون</b><span>افتح الرابط في Safari ← زر المشاركة <i>⬆︎</i> ← «إضافة إلى الشاشة الرئيسية»</span></div>
       <div><b>أندرويد</b><span>افتح الرابط في Chrome ← القائمة <i>⋮</i> ← «تثبيت التطبيق»</span></div></div>` : ""}
-    <div class="card">${isAdmin() ? row("shield", "الإدارة", "القادة، الدعوات، الإعدادات", 'href="#admin"', "red") : ""}
+    <div class="card">${isAdmin() ? row("shield", "الإدارة", "الخدام، الدعوات، الإعدادات", 'href="#admin"', "red") : ""}
       ${row("logout", DEMO ? "إعادة ضبط بيانات التجربة" : "تسجيل الخروج", "", 'data-act="signout"')}</div>
     <p class="foot">الكنيسة الإنجيلية المعمدانية — كفرياسيف</p>`;
 }
 function profileForm() {
-  sheet(`<h2>حسابي</h2><form class="form"><label>الاسم<input name="name" required value="${esc(S.me.name)}"></label>
+  sheet(`<h2>حسابي</h2><form class="form"><label>الاسم الكامل<input name="name" required value="${esc(S.me.name)}"></label>
     <label>الهاتف<input name="phone" type="tel" value="${esc(S.me.phone)}"></label><button class="btn block">حفظ</button></form>`, (w, close) => {
     $("form", w).onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target);
-      await B.update("users", S.uid, { name: f.get("name").trim(), phone: f.get("phone").trim() }); close(); toast("تم الحفظ ✓"); };
+      if (!isFullName(f.get("name"))) return toast("يرجى كتابة الاسم واسم العائلة");
+      await B.update("users", S.uid, { name: f.get("name").trim().replace(/\s+/g, " "), phone: f.get("phone").trim() }); close(); toast("تم الحفظ ✓"); };
   });
 }
 
 // --------------------------------------------------------------------- Admin
 function viewAdmin() {
   const st = settings(); const fu = st.followupDays || 7;
+  const fuOf = (y) => prefDays(S.users.find((u) => u.id === y.leaderId), "followupDays");
   const act = S.youth.filter((y) => y.active !== false);
   const leaders = [...S.users].sort((a, b) => (a.active === false) - (b.active === false) || a.name.localeCompare(b.name, "ar"));
   const pending = S.invites.filter((i) => !S.users.some((u) => u.email === i.id));
   const unassigned = act.filter((y) => !S.users.some((u) => u.id === y.leaderId && u.active !== false));
-  const late = act.filter((y) => daysSince(y.lastContactAt) >= fu).length;
+  const late = act.filter((y) => daysSince(y.lastContactAt) >= fuOf(y)).length;
   return `<a href="#more" class="back">${ic("back")} المزيد</a>
     <div class="page-h"><div><h1>الإدارة</h1><p>نظرة عامة على الخدمة</p></div></div>
-    <div class="stats"><div><b>${S.users.filter((u) => u.active !== false).length}</b><span>قادة</span></div>
-      <div><b>${act.length}</b><span>شباب نشطون</span></div>
+    <div class="stats"><div><b>${S.users.filter((u) => u.active !== false).length}</b><span>خدام</span></div>
+      <div><b>${act.length}</b><span>أعضاء نشطون</span></div>
       <div class="${late ? "warn" : ""}"><b>${late}</b><span>بحاجة متابعة</span></div></div>
-    ${unassigned.length ? `<div class="banner warn">${ic("users")}<span>شباب بلا قائد: ${unassigned.map((y) => `<a href="#y-${y.id}">${esc(y.name)}</a>`).join("، ")}</span></div>` : ""}
-    <div class="sec-h"><span class="sec-ic red">${ic("users")}</span><h2>القادة</h2><button class="btn small push" data-act="invite-form">${ic("plus")} دعوة قائد</button></div>
-    <div class="card">${leaders.map((u) => { const ys = act.filter((y) => y.leaderId === u.id); const l = ys.filter((y) => daysSince(y.lastContactAt) >= fu).length;
+    ${unassigned.length ? `<div class="banner warn">${ic("users")}<span>أعضاء بلا خادم مسؤول: ${unassigned.map((y) => `<a href="#y-${y.id}">${esc(y.name)}</a>`).join("، ")}</span></div>` : ""}
+    <div class="sec-h"><span class="sec-ic red">${ic("users")}</span><h2>الخدام</h2><button class="btn small push" data-act="invite-form">${ic("plus")} دعوة خادم</button></div>
+    <div class="card">${leaders.map((u) => { const ys = act.filter((y) => y.leaderId === u.id); const l = ys.filter((y) => daysSince(y.lastContactAt) >= prefDays(u, "followupDays")).length;
         const pct = ys.length ? Math.round(((ys.length - l) / ys.length) * 100) : 100;
         return `<div class="person ${u.active === false ? "done" : ""}">${avatar(u.name)}<div class="grow"><div class="name">${esc(u.name)} ${u.role === "admin" ? `<span class="pill red">مسؤول</span>` : ""}</div>
-        <div class="meta">${ys.length} شباب${l ? ` · <span class="warn-text">${l} بحاجة متابعة</span>` : ""}${u.active === false ? " · موقوف" : ""}</div>
+        <div class="meta">${ys.length} من الشبيبة${l ? ` · <span class="warn-text">${l} بحاجة متابعة</span>` : ""}${u.active === false ? " · موقوف" : ""}</div>
         <div class="progress thin"><span style="width:${pct}%"></span></div></div>
         ${u.id !== S.uid ? `<button class="icon-btn" data-act="leader-menu" data-id="${u.id}" aria-label="خيارات">${ic("more")}</button>` : ""}</div>`; }).join("")}
       ${pending.length ? `<div class="label mt">دعوات بانتظار التسجيل</div>${pending.map((i) => `<div class="person">${avatar(i.name, "ghosty")}<div class="grow"><div class="name">${esc(i.name)}</div><div class="meta" dir="ltr">${esc(i.id)}</div></div>
@@ -461,15 +492,15 @@ function viewAdmin() {
     </div>
     ${secH("sliders", "الإعدادات")}<div class="card pad"><form class="form" id="settings-form">
       <label>اسم المجموعة<input name="groupName" value="${esc(st.groupName)}"></label>
-      <div class="row gap"><label class="grow">ذكّر بالتواصل بعد<span class="unit"><input name="followupDays" type="number" min="1" max="60" value="${fu}"><em>أيام</em></span></label>
-      <label class="grow">ذكّر بالصلاة كل<span class="unit"><input name="prayDays" type="number" min="1" max="60" value="${st.prayDays || 7}"><em>أيام</em></span></label></div>
+      <div class="row gap"><label class="grow">الافتراضي للتواصل كل<span class="unit"><input name="followupDays" type="number" min="1" max="60" value="${fu}"><em>أيام</em></span></label>
+      <label class="grow">الافتراضي للصلاة كل<span class="unit"><input name="prayDays" type="number" min="1" max="60" value="${st.prayDays || 7}"><em>أيام</em></span></label></div>
       <button class="btn block">حفظ الإعدادات</button></form>
-      <p class="hint">${ic("bell")} التذكيرات اليومية تُرسل الساعة 8:00 صباحا.</p></div>`;
+      <p class="hint">${ic("bell")} هذه القيم الافتراضية فقط. كل خادم يختار مواعيد تذكيراته وتكرارها من صفحة «المزيد».</p></div>`;
 }
 function inviteForm() {
-  sheet(`<h2>دعوة قائد جديد</h2><form class="form"><label>الاسم<input name="name" required></label>
+  sheet(`<h2>دعوة خادم جديد</h2><form class="form"><label>الاسم<input name="name" required></label>
     <label>البريد الإلكتروني<input name="email" type="email" dir="ltr" required></label>
-    <label>الدور<select name="role"><option value="leader">قائد</option><option value="admin">مسؤول (يدير القادة والإعدادات)</option></select></label>
+    <label>الدور<select name="role"><option value="leader">خادم</option><option value="admin">مسؤول (يدير الخدام والإعدادات)</option></select></label>
     <button class="btn block">إنشاء الدعوة</button></form>`, (w, close) => {
     $("form", w).onsubmit = async (e) => {
       e.preventDefault(); const f = new FormData(e.target); const email = f.get("email").trim().toLowerCase();
@@ -481,7 +512,7 @@ function inviteForm() {
 function shareInvite(email, nm) {
   const inv = S.invites.find((i) => i.id === email) || { name: nm || "" };
   const url = location.href.split("#")[0];
-  const msg = `مرحبا ${first(inv.name)}! 🙌 تمت دعوتك لتطبيق متابعة شبيبة الكنيسة.\n1. افتح الرابط: ${url}\n2. اختر «تمت دعوتي — إنشاء حساب» وسجّل بهذا البريد: ${email}\n3. أضف التطبيق للشاشة الرئيسية وفعّل الإشعارات.`;
+  const msg = `سلام الرب معك يا ${first(inv.name)}! 🙌 تمت دعوتك لتطبيق خدمة الشبيبة في الكنيسة.\n1. افتح الرابط: ${url}\n2. اختر «تمت دعوتي — إنشاء حساب» وسجّل بهذا البريد: ${email}\n3. أضف التطبيق للشاشة الرئيسية وفعّل الإشعارات.`;
   sheet(`<h2>أرسل الدعوة</h2><p class="pre">${esc(msg)}</p>
     <a class="btn block" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${ic("wa")} إرسال عبر واتساب</a>
     <button class="btn ghost block" data-copy>${ic("copy")} نسخ الرسالة</button>`, (w) => { $("[data-copy]", w).onclick = () => copy(msg); });
@@ -490,9 +521,9 @@ function leaderMenu(id) {
   const u = S.users.find((x) => x.id === id);
   sheet(`<div class="row gap">${avatar(u.name, "lg")}<div><h2>${esc(u.name)}</h2><div class="meta" dir="ltr">${esc(u.email)}</div></div></div>
     ${u.phone ? `<div class="mt">${contactBtns(u.phone, "")}</div>` : ""}
-    <button class="btn ghost block mt" data-r>${u.role === "admin" ? "جعله قائدا عاديا" : "جعله مسؤولا"}</button>
+    <button class="btn ghost block mt" data-r>${u.role === "admin" ? "جعله خادما (بدون صلاحيات إدارة)" : "جعله مسؤولا"}</button>
     <button class="btn ghost block ${u.active === false ? "" : "danger-text"}" data-a>${u.active === false ? "إعادة تفعيل الحساب" : "إيقاف الحساب"}</button>
-    <p class="hint">لنقل شباب لقائد آخر: صفحة الشاب ← تعديل ← القائد المسؤول.</p>`, (w, close) => {
+    <p class="hint">لنقل عضو لخادم آخر: صفحة العضو ← تعديل ← الخادم المسؤول.</p>`, (w, close) => {
     $("[data-r]", w).onclick = async () => { await B.update("users", id, { role: u.role === "admin" ? "leader" : "admin" }); close(); toast("تم ✓"); };
     $("[data-a]", w).onclick = async () => { await B.update("users", id, { active: u.active === false }); close(); toast("تم ✓"); };
   });
@@ -508,7 +539,7 @@ document.addEventListener("click", async (e) => {
       case "log": logForm(id); break;
       case "youth-form": youthForm(id); break;
       case "prayer-form": prayerForm(t.dataset.yid); break;
-      case "answered": await B.update("prayers", id, { status: "answered", answeredAt: new Date().toISOString() }); toast("الحمد لله 🙌"); break;
+      case "answered": await B.update("prayers", id, { status: "answered", answeredAt: new Date().toISOString() }); toast("المجد للرب 🙌"); break;
       case "del-prayer": confirmSheet("حذف هذا الطلب؟", () => B.remove("prayers", id)); break;
       case "send-verse": sendVerse(t.dataset.ref, t.dataset.yid); break;
       case "copy-verse": { const v = allVerses().find((x) => x.ref === t.dataset.ref); copy(msgVerse(null, v)); break; }
@@ -540,6 +571,13 @@ document.addEventListener("input", (e) => {
     const s = $("[data-input=ysearch]"); s.focus(); s.setSelectionRange(pos, pos);
   }
 });
+document.addEventListener("change", async (e) => {
+  const k = e.target.dataset.pref; if (!k) return;
+  const isBool = k.endsWith("On"); const v = isBool ? e.target.checked : Number(e.target.value);
+  const msg = isBool ? (v ? "تم تشغيل التذكير" : "تم إيقاف التذكير") : k.endsWith("Hour") ? `سيصلك التذكير الساعة ${hourLabel(v)}` : k === "bdayMin" ? `سيصلك التذكير الساعة ${timeLabel(v)}` : `تم الحفظ: ${FREQ.find(([d]) => d === v)[1]}`;
+  try { await B.update("users", S.uid, { [k]: v }); S.me[k] = v; toast(msg); rerender(); }
+  catch (err) { toast("تعذّر الحفظ: " + (err.code || err.message)); }
+});
 document.addEventListener("submit", async (e) => {
   if (e.target.id !== "settings-form") return;
   e.preventDefault(); const f = new FormData(e.target);
@@ -551,10 +589,10 @@ window.addEventListener("push-msg", (e) => toast((e.detail?.title || "") + " —
 // --------------------------------------------------------------------- Auth
 function authScreen(mode = "login", msg = "") {
   app.innerHTML = `<div class="auth"><div class="auth-bg"></div><img src="img/logo.png" alt="KY Church" class="auth-logo">
-    <h1>متابعة الشبيبة</h1><p class="soft">تلمذة · متابعة · صلاة لأجل شبابنا</p>
+    <h1>متابعة الشبيبة</h1><p class="soft">تلمذة · رعاية · صلاة لأجل شبيبتنا</p>
     ${msg ? `<p class="notice">${msg}</p>` : ""}
     <form class="form card pad">
-      ${mode === "signup" ? `<label>الاسم الكامل<input name="name" required></label><label>رقم الهاتف<input name="phone" type="tel"></label>` : ""}
+      ${mode === "signup" ? `<label>الاسم الكامل (الاسم واسم العائلة)<input name="name" required autocomplete="name" placeholder="مثال: رزان عجاج"></label><label>رقم الهاتف<input name="phone" type="tel"></label>` : ""}
       <label>البريد الإلكتروني<input name="email" type="email" dir="ltr" autocomplete="email" required></label>
       ${mode !== "reset" ? `<label>كلمة المرور<input name="pw" type="password" minlength="6" autocomplete="${mode === "signup" ? "new-password" : "current-password"}" required></label>` : ""}
       <button class="btn block">${{ login: "دخول", signup: "إنشاء حساب", reset: "إرسال رابط إعادة التعيين" }[mode]}</button>
@@ -565,21 +603,39 @@ function authScreen(mode = "login", msg = "") {
     e.preventDefault(); const f = new FormData(e.target); const btn = $("button", e.target); btn.disabled = true;
     try {
       if (mode === "login") await B.signIn(f.get("email"), f.get("pw"));
-      if (mode === "signup") await B.signUp(f.get("email"), f.get("pw"), f.get("name"), f.get("phone"));
+      if (mode === "signup") { if (!isFullName(f.get("name"))) throw new Error("NAME"); await B.signUp(f.get("email"), f.get("pw"), f.get("name").trim().replace(/\s+/g, " "), f.get("phone")); }
       if (mode === "reset") { await B.resetPassword(f.get("email")); authScreen("login", "أُرسل رابط إعادة التعيين إلى بريدك."); }
     } catch (err) {
       btn.disabled = false;
       const m = { "auth/invalid-credential": "البريد أو كلمة المرور غير صحيحة.", "auth/email-already-in-use": "هذا البريد مسجل. اختر «دخول».",
-        "auth/weak-password": "كلمة المرور قصيرة (6 أحرف على الأقل).", "auth/invalid-email": "البريد غير صحيح.", NOT_INVITED: "هذا البريد غير مدعو بعد. اطلب من المسؤول إرسال دعوة." }[err.code || err.message];
+        "auth/weak-password": "كلمة المرور قصيرة (6 أحرف على الأقل).", "auth/invalid-email": "البريد غير صحيح.", NOT_INVITED: "هذا البريد غير مدعو بعد. اطلب من المسؤول إرسال دعوة.", NAME: "يرجى كتابة الاسم الكامل: الاسم واسم العائلة." }[err.code || err.message];
       authScreen(mode, m || "حدث خطأ: " + (err.code || err.message));
     }
   };
 }
+const isFullName = (n) => { n = String(n || "").trim(); return !n.includes("@") && n.split(/\s+/).filter((w) => w.length > 1).length >= 2; };
+function askFullName() {
+  if (document.querySelector(".sheet-wrap")) return;
+  sheet(`<h2>أكمل اسمك الكامل</h2><p class="soft small">يظهر اسمك الكامل في أعلى التطبيق وللخدام الآخرين.</p>
+    <form class="form"><label>الاسم الكامل (الاسم واسم العائلة)<input name="name" required placeholder="مثال: رزان عجاج" value="${esc(String(S.me.name || "").includes("@") ? "" : S.me.name)}"></label>
+    <p class="notice" hidden data-err></p><button class="btn block">حفظ</button></form>`, (w, close) => {
+    $(".sheet-x", w).remove();
+    w.addEventListener("click", (e) => { if (e.target === w) e.stopImmediatePropagation(); }, true);
+    $("form", w).onsubmit = async (e) => {
+      e.preventDefault(); const nm = new FormData(e.target).get("name").trim().replace(/\s+/g, " ");
+      if (!isFullName(nm)) { const er = $("[data-err]", w); er.hidden = false; er.textContent = "يرجى كتابة الاسم واسم العائلة."; return; }
+      await B.update("users", S.uid, { name: nm }); S.me.name = nm; close(); toast("أهلا " + nm + " ✓");
+    };
+  });
+}
 function notInvitedScreen(u) {
   app.innerHTML = `<div class="auth"><div class="auth-bg"></div><img src="img/logo.png" alt="" class="auth-logo"><h1>بانتظار الدعوة</h1><p>الحساب <b dir="ltr">${esc(u.email)}</b> غير مرتبط بالمجموعة بعد.</p>
     <p class="soft">اطلب من المسؤول دعوتك بنفس البريد، ثم اضغط «متابعة».</p>
-    <button class="btn block" id="retry">متابعة</button><button class="btn ghost block" id="out">تسجيل الخروج</button><p id="err" class="notice" hidden></p></div>`;
-  $("#retry").onclick = () => B.completeProfile(null, "", "").catch(() => { $("#err").hidden = false; $("#err").textContent = "لم نجد دعوة لهذا البريد بعد."; });
+    <form class="form card pad" id="nameform" style="text-align:start"><label>الاسم الكامل (الاسم واسم العائلة)<input name="name" required placeholder="مثال: رزان عجاج"></label>
+    <button class="btn block" id="retry">متابعة</button></form><button class="btn ghost block" id="out">تسجيل الخروج</button><p id="err" class="notice" hidden></p></div>`;
+  $("#nameform").onsubmit = (e) => { e.preventDefault(); const nm = new FormData(e.target).get("name");
+    const err = $("#err"); if (!isFullName(nm)) { err.hidden = false; err.textContent = "يرجى كتابة الاسم الكامل: الاسم واسم العائلة."; return; }
+    B.completeProfile(null, nm.trim().replace(/\s+/g, " "), "").catch(() => { err.hidden = false; err.textContent = "لم نجد دعوة لهذا البريد بعد."; }); };
   $("#out").onclick = () => B.signOut();
 }
 
@@ -594,6 +650,7 @@ function notInvitedScreen(u) {
     if (u.profile.active === false) { app.innerHTML = `<div class="auth"><h1>الحساب موقوف</h1><p class="soft">تواصل مع المسؤول.</p></div>`; return; }
     S.me = u.profile; S.uid = u.uid;
     shell();
+    if (!isFullName(S.me.name)) setTimeout(askFullName, 600);
     const cols = ["users", "youth", "meetings", "prayers", "verses", "settings"];
     if (u.profile.role === "admin") cols.push("invites");
     cols.forEach((c) => B.subscribe(c, (rows) => {

@@ -10,6 +10,9 @@ on:
         default: true
 permissions:
   contents: write
+  concurrency:
+  group: reminders
+  cancel-in-progress: false
 jobs:
   send:
     runs-on: ubuntu-latest

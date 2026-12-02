@@ -494,13 +494,13 @@ function viewMore() {
     ${secH("heart", "تذكير الصلاة", "", "red")}<div class="card pad">
       <div class="pref"><label class="switch"><input type="checkbox" data-pref="notifyOn" ${S.me.notifyOn !== false ? "checked" : ""}><span></span> تشغيل</label>
       <label class="time-pick">الوقت<select data-pref="notifyHour" ${S.me.notifyOn === false ? "disabled" : ""}>${Array.from({ length: 18 }, (_, i) => i + 5).map((h) => `<option value="${h}" ${h === (S.me.notifyHour ?? 8) ? "selected" : ""}>${hourLabel(h)}</option>`).join("")}</select></label></div>
-      <label class="time-pick wide">صلِّ لأجل كل فرد من مجموعتك<select data-pref="prayDays">${FREQ.map(([d, l]) => `<option value="${d}" ${d === prefDays(S.me, "prayDays") ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <p class="hint">${ic("calendar")} يتضمن هذا التذكير أيضا اللقاءات القريبة وآية اليوم.</p></div>
+      <label class="time-pick wide">كم مرة يصلك التذكير؟<select data-pref="prayDays">${FREQ.map(([d, l]) => `<option value="${d}" ${d === prefDays(S.me, "prayDays") ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <p class="hint">${ic("calendar")} يذكّرك بمن لم تصلِّ لأجله خلال هذه المدة، وباللقاءات القريبة. لا يصلك إذا لم يكن هناك ما يُذكَّر به.</p></div>
     ${secH("chat", "تذكير التواصل", "", "gold")}<div class="card pad">
       <div class="pref"><label class="switch"><input type="checkbox" data-pref="contactOn" ${S.me.contactOn !== false ? "checked" : ""}><span></span> تشغيل</label>
       <label class="time-pick">الوقت<select data-pref="contactHour" ${S.me.contactOn === false ? "disabled" : ""}>${Array.from({ length: 18 }, (_, i) => i + 5).map((h) => `<option value="${h}" ${h === (S.me.contactHour ?? 17) ? "selected" : ""}>${hourLabel(h)}</option>`).join("")}</select></label></div>
-      <label class="time-pick wide">تواصل مع كل فرد من مجموعتك<select data-pref="followupDays">${FREQ.map(([d, l]) => `<option value="${d}" ${d === prefDays(S.me, "followupDays") ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-      <p class="hint">${ic("chat")} يصلك فقط عندما يحين موعد التواصل مع أحد المعيّنين لك.</p></div>
+      <label class="time-pick wide">كم مرة يصلك التذكير؟<select data-pref="followupDays">${FREQ.map(([d, l]) => `<option value="${d}" ${d === prefDays(S.me, "followupDays") ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <p class="hint">${ic("chat")} يذكّرك بمن لم تتواصل معه خلال هذه المدة من المعيّنين لك.</p></div>
     ${secH("bell", "الإشعارات على هذا الجهاز", "")}<div class="card pad">
       ${DEMO ? `<p class="muted small">الإشعارات تعمل بعد ربط التطبيق بـ Firebase (راجع دليل الإعداد).</p>`
       : perm === "granted" ? `<p class="okline">${ic("check")} الإشعارات مفعّلة على هذا الجهاز</p><div class="row gap"><button class="btn small ghost" data-act="push-test">إشعار تجريبي</button><button class="btn small ghost" data-act="push-on">تحديث هذا الجهاز</button></div>`
@@ -547,6 +547,10 @@ function viewAdmin() {
       ${pending.length ? `<div class="label mt">دعوات بانتظار التسجيل</div>${pending.map((i) => `<div class="person">${avatar(i.name, "ghosty")}<div class="grow"><div class="name">${esc(i.name)}</div><div class="meta" dir="ltr">${esc(i.id)}</div></div>
         <button class="btn small ghost" data-act="share-invite" data-id="${esc(i.id)}">${ic("send")} إرسال</button><button class="icon-btn plain" data-act="del-invite" data-id="${esc(i.id)}" aria-label="حذف">${ic("x")}</button></div>`).join("")}` : ""}
     </div>
+    ${secH("install", "استيراد جماعي", "", "gold")}<div class="card pad">
+      <p class="soft small">أضف كل الشبيبة أو كل اللقاءات دفعة واحدة من ملف Excel أو Google Sheets، بدلا من إدخالهم واحدا واحدا.</p>
+      <div class="row gap"><button class="btn small grow" data-act="import" data-kind="youth">${ic("users")} استيراد الشبيبة</button>
+      <button class="btn small ghost grow" data-act="import" data-kind="meetings">${ic("calendar")} استيراد اللقاءات</button></div></div>
     ${secH("sliders", "الإعدادات")}<div class="card pad"><form class="form" id="settings-form">
       <label>اسم المجموعة<input name="groupName" value="${esc(st.groupName)}"></label>
       <div class="row gap"><label class="grow">الافتراضي للتواصل كل<span class="unit"><input name="followupDays" type="number" min="1" max="60" value="${fu}"><em>أيام</em></span></label>
@@ -586,6 +590,102 @@ function leaderMenu(id) {
   });
 }
 
+// --------------------------------------------------------------------- Bulk import
+const IMPORT = {
+  youth: { title: "استيراد الشبيبة", cols: [["name", ["الاسم الكامل", "الاسم", "name"]], ["birthday", ["تاريخ الميلاد", "الميلاد", "birthday"]], ["phone", ["الهاتف", "رقم الهاتف", "phone"]],
+      ["grade", ["الصف", "grade"]], ["parentName", ["اسم ولي الأمر", "ولي الأمر"]], ["parentPhone", ["هاتف ولي الأمر"]], ["leader", ["الخادم المسؤول", "الخادم", "القائد", "leader"]], ["notes", ["ملاحظات", "notes"]]],
+    hint: "الأعمدة: الاسم الكامل، تاريخ الميلاد، الهاتف، الصف، اسم ولي الأمر، هاتف ولي الأمر، الخادم المسؤول، ملاحظات. فقط «الاسم الكامل» إلزامي." },
+  meetings: { title: "استيراد اللقاءات", cols: [["date", ["التاريخ", "date"]], ["time", ["الساعة", "الوقت", "time"]], ["topic", ["ماذا سنفعل", "الموضوع", "ماذا سنفعل في اللقاء"]], ["worship", ["يقود التسبيح", "التسبيح", "worship"]], ["notes", ["ملاحظات", "notes"]]],
+    hint: "الأعمدة: التاريخ، الساعة (إن تُركت فارغة: 6:30 مساء)، ماذا سنفعل، يقود التسبيح، ملاحظات. فقط «التاريخ» إلزامي." },
+};
+const loadXLSX = () => window.XLSX ? Promise.resolve(window.XLSX) : new Promise((ok, bad) => { const sc = document.createElement("script"); sc.src = "lib/xlsx.full.min.js"; sc.onload = () => ok(window.XLSX); sc.onerror = bad; document.head.appendChild(sc); });
+const normDigits = (v) => String(v ?? "").replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).trim();
+function parseDate(v) {
+  if (v instanceof Date && !isNaN(v)) return `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}`;
+  const t = normDigits(v); if (!t) return "";
+  const ok = (y, mo, d) => { const x = new Date(y, mo - 1, d); return x.getMonth() === mo - 1 && x.getDate() === d ? `${y}-${pad(mo)}-${pad(d)}` : null; };
+  let m = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/); if (m) return ok(+m[1], +m[2], +m[3]);
+  m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/); if (m) { let y = +m[3]; if (y < 100) y += y > 40 ? 1900 : 2000; return ok(y, +m[2], +m[1]); }
+  return null;
+}
+function parseTime(v) {
+  if (v instanceof Date && !isNaN(v)) return [v.getHours(), v.getMinutes()];
+  if (typeof v === "number" && v < 1) { const mins = Math.round(v * 1440); return [Math.floor(mins / 60), mins % 60]; }
+  const t = normDigits(v); if (!t) return [18, 30];
+  const m = t.match(/^(\d{1,2})(?:[:.](\d{2}))?\s*(pm|م|مساء)?/i); if (!m) return null;
+  let h = +m[1]; const mm = +(m[2] || 0); if (m[3] && h < 12) h += 12; if (!m[3] && h >= 1 && h <= 7) h += 12; return [h, mm];
+}
+function rowsToObjects(rows, kind) {
+  const spec = IMPORT[kind].cols; const header = (rows[0] || []).map((h) => String(h ?? "").trim());
+  const idx = Object.fromEntries(spec.map(([k, names]) => [k, header.findIndex((h) => names.some((n) => h === n || h.startsWith(n)))]));
+  const hasHeader = Object.values(idx).some((i) => i >= 0);
+  const body = hasHeader ? rows.slice(1) : rows;
+  return body.filter((r) => r && r.some((c) => String(c ?? "").trim())).map((r) => Object.fromEntries(spec.map(([k], i) => [k, r[hasHeader ? idx[k] : i] ?? ""])));
+}
+function findLeader(v) {
+  const t = String(v || "").trim().toLowerCase(); if (!t) return null;
+  const us = S.users.filter((u) => u.active !== false);
+  return us.find((u) => u.email === t) || us.find((u) => u.name.toLowerCase() === t) || us.find((u) => first(u.name).toLowerCase() === t.split(" ")[0]) || null;
+}
+function prepare(kind, objs) {
+  return objs.map((o) => {
+    const issues = [];
+    if (Object.values(o).some((v) => String(v).trim().startsWith("مثال"))) return { skip: "صف المثال", label: "مثال" };
+    if (kind === "youth") {
+      const name = String(o.name).trim().replace(/\s+/g, " ");
+      if (!name) return { skip: "بلا اسم" };
+      if (S.youth.some((y) => y.name === name)) return { skip: "موجود مسبقا", label: name };
+      const bd = parseDate(o.birthday); if (bd === null) issues.push("تاريخ ميلاد غير مفهوم");
+      const L = findLeader(o.leader); if (o.leader && !L) issues.push(`لم نجد الخادم «${o.leader}» — سيُعيَّن لك`);
+      const phone = (p) => { const d = normDigits(p).replace(/[^\d+]/g, ""); return d && !d.startsWith("0") && !d.startsWith("+") && d.length === 9 ? "0" + d : d; };
+      return { label: name, issues, data: { name, birthday: bd || "", phone: phone(o.phone), grade: String(o.grade).trim(), parentName: String(o.parentName).trim(),
+        parentPhone: phone(o.parentPhone), notes: String(o.notes).trim(), leaderId: L ? L.id : S.uid, active: true, lastContactAt: null, lastPrayedAt: null } };
+    }
+    const d = parseDate(o.date); if (!d) return { skip: d === null ? "تاريخ غير مفهوم" : "بلا تاريخ", label: String(o.date) };
+    const tm = parseTime(o.time); if (!tm) issues.push("ساعة غير مفهومة — 6:30 مساء");
+    const [y, mo, da] = d.split("-").map(Number); const when = new Date(y, mo - 1, da, ...(tm || [18, 30]));
+    if (S.meetings.some((m) => sameDay(m.startsAt, when))) return { skip: "يوجد لقاء في هذا التاريخ", label: d };
+    return { label: fmtDate(when.toISOString(), { weekday: "long", day: "numeric", month: "long" }), issues,
+      data: { title: "لقاء الشبيبة", startsAt: when.toISOString(), location: lastLocation(), topic: String(o.topic).trim(), worship: String(o.worship).trim(), notes: String(o.notes).trim(), attendance: {} } };
+  });
+}
+function importSheet(kind) {
+  const cfg = IMPORT[kind];
+  sheet(`<h2>${cfg.title}</h2><p class="soft small">${cfg.hint}</p>
+    <label class="filebox">${ic("install")}<span>اختر ملف Excel أو CSV</span><input type="file" accept=".xlsx,.xls,.csv,.numbers,.ods" hidden></label>
+    <div class="or">أو الصق الجدول هنا (انسخ الخلايا من Excel / Google Sheets)</div>
+    <textarea class="paste" rows="4" placeholder="الصق هنا…"></textarea>
+    <div id="preview"></div>`, (w, close) => {
+    let ready = [];
+    const show = (objs) => {
+      const items = prepare(kind, objs); ready = items.filter((x) => x.data);
+      const skipped = items.filter((x) => x.skip);
+      $("#preview", w).innerHTML = `<div class="imp-sum"><b>${ready.length}</b> جاهز للإضافة${skipped.length ? ` · <span class="warn-text">${skipped.length} لن يُضاف</span>` : ""}</div>
+        <div class="imp-list">${items.map((x) => `<div class="${x.skip ? "skip" : x.issues.length ? "warn" : ""}">${ic(x.skip ? "x" : "check")}<span>${esc(x.label || "—")}</span>${x.skip ? `<em>${x.skip}</em>` : x.issues.map((i) => `<em>${esc(i)}</em>`).join("")}</div>`).join("")}</div>
+        ${ready.length ? `<button class="btn block" data-go>إضافة ${ready.length}</button>` : ""}`;
+      const go = $("[data-go]", w);
+      if (go) go.onclick = async () => {
+        go.disabled = true; let n = 0;
+        for (const x of ready) { try { await B.add(kind, x.data); n++; go.textContent = `جار الإضافة… ${n} / ${ready.length}`; } catch (e) { console.error(e); } }
+        close(); toast(`أُضيف ${n} ${kind === "youth" ? "من الشبيبة" : "لقاءات"} ✓`);
+      };
+    };
+    $("input[type=file]", w).onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        const X = await loadXLSX(); const wb = X.read(await f.arrayBuffer(), { cellDates: true });
+        const rows = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: "" });
+        show(rowsToObjects(rows, kind));
+      } catch (err) { console.error(err); toast("تعذّرت قراءة الملف"); }
+    };
+    $(".paste", w).oninput = (e) => {
+      const txt = e.target.value; if (!txt.trim()) return ($("#preview", w).innerHTML = "");
+      const rows = txt.split(/\r?\n/).map((l) => l.split(l.includes("\t") ? "\t" : /,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((c) => c.replace(/^"|"$/g, "")));
+      show(rowsToObjects(rows, kind));
+    };
+  });
+}
+
 // --------------------------------------------------------------------- Events
 document.addEventListener("click", async (e) => {
   const t = e.target.closest("[data-act]"); if (!t) return;
@@ -617,6 +717,7 @@ document.addEventListener("click", async (e) => {
       case "share-invite": shareInvite(id); break;
       case "del-invite": confirmSheet("حذف الدعوة؟", () => B.remove("invites", id)); break;
       case "leader-menu": leaderMenu(id); break;
+      case "import": importSheet(t.dataset.kind); break;
     }
   } catch (err) {
     const m = { PUSH_UNSUPPORTED: "هذا المتصفح لا يدعم الإشعارات. على الآيفون أضف التطبيق للشاشة الرئيسية أولا.", PUSH_DENIED: "تم رفض الإذن. فعّله من إعدادات الهاتف.", DEMO: "غير متاح في وضع التجربة." }[err.message];

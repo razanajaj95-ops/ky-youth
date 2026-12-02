@@ -83,7 +83,8 @@ async function firebaseBackend() {
       if (perm !== "granted") throw new Error("PUSH_DENIED");
       const reg = await navigator.serviceWorker.register("firebase-messaging-sw.js");
       const token = await M.getToken(M.getMessaging(app), { vapidKey: CFG.vapidKey, serviceWorkerRegistration: reg });
-      await F.setDoc(F.doc(db, "tokens", auth.currentUser.uid), { tokens: F.arrayUnion(token), updatedAt: ts() }, { merge: true });
+      // جهاز واحد لكل خادم: آخر جهاز فعّل الإشعارات (حتى لا تصل نفس الإشعارات أكثر من مرة)
+      await F.setDoc(F.doc(db, "tokens", auth.currentUser.uid), { tokens: [token], updatedAt: ts() });
       M.onMessage(M.getMessaging(app), (p) => window.dispatchEvent(new CustomEvent("push-msg", { detail: p.notification || p.data })));
       return true;
     },

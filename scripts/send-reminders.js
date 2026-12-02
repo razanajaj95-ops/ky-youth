@@ -26,6 +26,9 @@ const first = (n) => String(n || "").split("@")[0].split(" ")[0];
 const names = (a, max = 3) => a.slice(0, max).map((y) => first(y.name)).join("، ") + (a.length > max ? ` و${a.length - max} آخرين` : "");
 const toIso = (v) => (v && v.toDate ? v.toDate().toISOString() : v);
 
+const daysBetween = (a, b) => Math.round((Date.UTC(...b.split("-").map((x, i) => i === 1 ? x - 1 : +x)) - Date.UTC(...a.split("-").map((x, i) => i === 1 ? x - 1 : +x))) / DAY);
+// هل حان موعد التذكير؟ يُرسل مرة كل N أيام حسب اختيار الخادم (وليس كل يوم)
+const intervalDue = (last, todayStr, n) => !last || daysBetween(last, todayStr) >= n;
 const days = (leader, st, key) => Number(leader[key] || st[key] || 7);
 
 // تذكير الصلاة: اللقاءات + من حان وقت الصلاة لأجلهم + آية اليوم
@@ -34,8 +37,8 @@ function buildPrayDigest(leader, data, today) {
   const active = data.youth.filter((y) => y.active !== false);
   const mine = active.filter((y) => y.leaderId === leader.id);
   const prayFor = mine.filter((y) => daysSince(y.lastPrayedAt, today) >= pr);
-  const now = Date.now();
-  const meets = data.meetings.filter((m) => { const t = new Date(m.startsAt).getTime(); return t >= now && t < now + 40 * 3600000; });
+  const now = Date.now(); const win = Math.min(pr, 7) * DAY + 16 * 3600000;
+  const meets = data.meetings.filter((m) => { const t = new Date(m.startsAt).getTime(); return t >= now && t < now + win; }).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, 2);
   const lines = [];
   for (const m of meets) {
     const when = new Intl.DateTimeFormat("ar-u-nu-latn", { timeZone: TZ, weekday: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(m.startsAt));
@@ -44,7 +47,7 @@ function buildPrayDigest(leader, data, today) {
   if (prayFor.length) lines.push(`🙏 صلِّ اليوم لأجل: ${names(prayFor)}`);
   const verse = verseOfDay([...data.verses, ...BUILTIN_VERSES], new Date(today));
   const title = `سلام الرب معك يا ${first(leader.name)} 🌿`;
-  if (!lines.length) return { title, body: `«${verse.text}» (${verse.ref})\nأرسلها للشبيبة كتشجيع.` };
+  if (!lines.length) return null; // لا يوجد ما يُذكَّر به — لا إشعار
   lines.push(`📖 آية اليوم: ${verse.ref}`);
   return { title, body: lines.join("\n") };
 }
@@ -68,7 +71,8 @@ function buildContactDigest(leader, data, today) {
 }
 
 async function sendTo(uid, tokens, msg) {
-  if (!tokens || !tokens.length) return 0;
+  tokens = [...new Set(tokens || [])];
+  if (!tokens.length) return 0;
   const res = await admin.messaging().sendEachForMulticast({
     tokens, notification: msg,
     webpush: { fcmOptions: { link: APP_URL + "#today" }, notification: { icon: APP_URL + "icons/icon-192.png", dir: "rtl", lang: "ar" } },
@@ -101,18 +105,18 @@ async function sendTo(uid, tokens, msg) {
   for (const leader of data.users.filter((u) => u.active !== false)) {
     const tokens = data.tokens[leader.id];
     // كل خادم يختار ساعة كل تذكير؛ يُرسل مرة واحدة يوميا عند حلول ساعته أو بعدها.
-    if (FORCE || (leader.notifyOn !== false && hour >= (leader.notifyHour ?? 8) && sentMap[leader.id] !== todayStr)) {
-      due++;
-      try { sent += await sendTo(leader.id, tokens, buildPrayDigest(leader, data, today)); sentMap[leader.id] = todayStr; }
+    if (FORCE || (leader.notifyOn !== false && hour >= (leader.notifyHour ?? 8) && intervalDue(sentMap[leader.id], todayStr, days(leader, data.settings, "prayDays")))) {
+      const msg = buildPrayDigest(leader, data, today);
+      try { if (msg) { due++; sent += await sendTo(leader.id, tokens, msg); sentMap[leader.id] = todayStr; } }
       catch (e) { console.error("pray send failed", leader.id, e.message); }
     }
     if (FORCE || (leader.bdayOn !== false && nowMin >= (leader.bdayMin ?? 630) && sentB[leader.id] !== todayStr)) {
       try { if (bdayMsg) { due++; sent += await sendTo(leader.id, tokens, bdayMsg); } sentB[leader.id] = todayStr; }
       catch (e) { console.error("birthday send failed", leader.id, e.message); }
     }
-    if (FORCE || (leader.contactOn !== false && hour >= (leader.contactHour ?? 17) && sentC[leader.id] !== todayStr)) {
+    if (FORCE || (leader.contactOn !== false && hour >= (leader.contactHour ?? 17) && intervalDue(sentC[leader.id], todayStr, days(leader, data.settings, "followupDays")))) {
       const msg = buildContactDigest(leader, data, today);
-      try { if (msg) { due++; sent += await sendTo(leader.id, tokens, msg); } sentC[leader.id] = todayStr; }
+      try { if (msg) { due++; sent += await sendTo(leader.id, tokens, msg); sentC[leader.id] = todayStr; } }
       catch (e) { console.error("contact send failed", leader.id, e.message); }
     }
   }

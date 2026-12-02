@@ -302,3 +302,14 @@ main { padding: .4rem 1rem calc(env(safe-area-inset-bottom) + 7rem); max-width: 
 .roles-grid.one { grid-template-columns: 1fr; }
 .mnotes { text-align: start; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1); border-radius: 14px; padding: .55rem .8rem; }
 .mnotes span { font-size: .7rem; color: #b9bbbf; } .mnotes p { margin: .1rem 0 0; color: #fff; font-size: .9rem; white-space: pre-wrap; }
+/* import */
+.filebox { display: flex; align-items: center; justify-content: center; gap: .5rem; border: 2px dashed #d9d4cb; border-radius: 16px; padding: 1rem; cursor: pointer; font-weight: 700; color: var(--char-2); background: #faf8f4; }
+.or { text-align: center; font-size: .78rem; color: var(--muted); margin: .7rem 0 .4rem; }
+.paste { width: 100%; font: inherit; font-size: 14px; border: 1.5px solid var(--line); border-radius: 14px; padding: .6rem .8rem; background: #fcfbf9; }
+.imp-sum { margin: .8rem 0 .4rem; font-size: .9rem; } .imp-sum b { font-family: var(--f-num); font-size: 1.3rem; color: var(--ok); }
+.imp-list { max-height: 38vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 14px; padding: .2rem .7rem; }
+.imp-list div { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; padding: .45rem 0; border-top: 1px solid var(--line); font-size: .88rem; }
+.imp-list div:first-child { border-top: 0; }
+.imp-list .ic { width: 15px; height: 15px; color: var(--ok); } .imp-list .skip { opacity: .55; } .imp-list .skip .ic { color: var(--red); }
+.imp-list em { font-style: normal; font-size: .72rem; background: #fbeee6; color: var(--warn); padding: .05rem .45rem; border-radius: 99px; }
+.imp-list .skip em { background: #f1eee8; color: var(--muted); }

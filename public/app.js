@@ -516,6 +516,10 @@ function viewMore() {
       <label class="time-pick">الوقت<select data-pref="contactHour" ${S.me.contactOn === false ? "disabled" : ""}>${Array.from({ length: 18 }, (_, i) => i + 5).map((h) => `<option value="${h}" ${h === (S.me.contactHour ?? 17) ? "selected" : ""}>${hourLabel(h)}</option>`).join("")}</select></label></div>
       <label class="time-pick wide">كم مرة يصلك التذكير؟<select data-pref="followupDays">${FREQ.map(([d, l]) => `<option value="${d}" ${d === prefDays(S.me, "followupDays") ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <p class="hint">${ic("chat")} يذكّرك بمن لم تتواصل معه خلال هذه المدة من المعيّنين لك.</p></div>
+    ${secH("calendar", "تذكير لقاء الشبيبة", "")}<div class="card pad">
+      <div class="pref"><label class="switch"><input type="checkbox" data-pref="meetOn" ${S.me.meetOn === true ? "checked" : ""}><span></span> تشغيل</label>
+      <label class="time-pick">الوقت<select data-pref="meetHour" ${S.me.meetOn !== true ? "disabled" : ""}>${Array.from({ length: 18 }, (_, i) => i + 5).map((h) => `<option value="${h}" ${h === (S.me.meetHour ?? 12) ? "selected" : ""}>${hourLabel(h)}</option>`).join("")}</select></label></div>
+      <p class="hint">${ic("calendar")} مُطفأ في البداية. إذا شغّلته يصلك تذكير للصلاة لأجل اللقاء في يوم اللقاء فقط.</p></div>
     ${secH("bell", "الإشعارات على هذا الجهاز", "")}<div class="card pad">
       ${DEMO ? `<p class="muted small">الإشعارات تعمل بعد ربط التطبيق بـ Firebase (راجع دليل الإعداد).</p>`
       : perm === "granted" ? `<p class="okline">${ic("check")} الإشعارات مفعّلة على هذا الجهاز</p><div class="row gap"><button class="btn small ghost" data-act="push-test">إشعار تجريبي</button><button class="btn small ghost" data-act="push-on">تحديث هذا الجهاز</button></div>`

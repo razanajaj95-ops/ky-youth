@@ -10,7 +10,7 @@ on:
         default: true
 permissions:
   contents: write
-  concurrency:
+concurrency:
   group: reminders
   cancel-in-progress: false
 jobs:

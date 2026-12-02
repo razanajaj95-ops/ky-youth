@@ -19,6 +19,7 @@ export function daysToBirthday(bd, now = new Date()) {
 export function ageOn(bd, now = new Date()) {
   if (!bd) return null;
   const [y, m, d] = bd.split("-").map(Number);
+  if (!y) return null; // سنة الميلاد غير معروفة
   let a = now.getFullYear() - y;
   if (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d)) a--;
   return a;

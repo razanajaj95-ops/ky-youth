@@ -37,12 +37,12 @@ async function firebaseBackend() {
     signIn: (e, p) => A.signInWithEmailAndPassword(auth, e.trim(), p),
     signOut: () => A.signOut(auth),
     resetPassword: (e) => A.sendPasswordResetEmail(auth, e.trim()),
-    async signUp(email, pw, name, phone) {
+    async signUp(email, pw, name, phone, birthday) {
       const cred = await A.createUserWithEmailAndPassword(auth, email.trim(), pw);
-      await api.completeProfile(cred.user, name, phone);
+      await api.completeProfile(cred.user, name, phone, birthday);
       return cred;
     },
-    async completeProfile(u, name, phone) {
+    async completeProfile(u, name, phone, birthday) {
       u = u || auth.currentUser;
       const em = u.email.toLowerCase();
       const inv = await F.getDoc(F.doc(db, "invites", em)).catch(() => null);
@@ -53,7 +53,7 @@ async function firebaseBackend() {
       const role = isBoot ? "admin" : inv.data().role || "leader";
       await F.setDoc(F.doc(db, "users", u.uid), {
         name: name || (inv && inv.exists() && inv.data().name) || em, phone: phone || "",
-        email: em, role, active: true, createdAt: ts(),
+        email: em, role, active: true, birthday: birthday || "", createdAt: ts(),
       });
       // Refresh listeners
       location.reload();

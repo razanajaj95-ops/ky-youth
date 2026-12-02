@@ -9,6 +9,8 @@ const LOC = "ar-u-nu-latn";
 const fmtDate = (iso, o = { day: "numeric", month: "long" }) => (iso ? new Intl.DateTimeFormat(LOC, o).format(new Date(iso)) : "");
 const fmtDT = (iso) => fmtDate(iso, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 const first = (n) => String(n || "").split("@")[0].split(" ")[0];
+const fmtBday = (bd) => { if (!bd) return ""; const [y, m, d] = bd.split("-").map(Number); return new Intl.DateTimeFormat(LOC, { day: "numeric", month: "long" }).format(new Date(2000, m - 1, d)) + (y ? ` ${y}` : ""); };
+const fmtBdayShort = (bd) => { if (!bd) return ""; const [, m, d] = bd.split("-").map(Number); return new Intl.DateTimeFormat(LOC, { day: "numeric", month: "long" }).format(new Date(2000, m - 1, d)); };
 const timeLabel = (m) => { const h = Math.floor(m / 60), mm = String(m % 60).padStart(2, "0"); return `${h > 12 ? h - 12 : h}:${mm} ${h < 12 ? "صباحا" : h < 17 ? "ظهرا" : "مساء"}`; };
 const hourLabel = (h) => `${h > 12 ? h - 12 : h}:00 ${h < 12 ? "صباحا" : h < 17 ? "ظهرا" : "مساء"}`;
 const ago = (iso) => {
@@ -160,7 +162,7 @@ function viewToday() {
         ${remaining ? `<p>لديك <b>${remaining}</b> ${remaining === 1 ? "مهمة" : "مهام"} رعاية اليوم</p>` : ""}</div>
       <div class="ring" style="--p:${pct}"><div><b>${doneToday}</b><span>/ ${total}</span></div></div>
       <div class="hero-stats">
-        <div><b>${T.birthdaysToday.length}</b><span>${ic("cake")} أعياد ميلاد</span></div>
+        <div><b>${T.birthdaysToday.length + S.users.filter((u) => u.active !== false && u.id !== S.uid && daysToBirthday(u.birthday) === 0).length}</b><span>${ic("cake")} أعياد ميلاد</span></div>
         <div><b>${T.prayFor.length}</b><span>${ic("heart")} للصلاة</span></div>
         <div><b>${T.followUp.length}</b><span>${ic("chat")} للتواصل</span></div>
       </div>
@@ -177,8 +179,16 @@ function viewToday() {
     ${T.birthdaysToday.map((y) => `<section class="bday">
       <div class="confetti"></div>
       <div class="row">${avatar(y.name, "lg ring-gold")}<div class="grow"><div class="eyebrow gold">عيد ميلاد اليوم</div>
-        <a href="#y-${y.id}" class="bname">${esc(y.name)}</a><div class="small soft">يكمل ${ageOn(y.birthday) ?? ""} سنة · الخادم: ${esc(userName(y.leaderId))}</div></div>${ic("cake", "big")}</div>
+        <a href="#y-${y.id}" class="bname">${esc(y.name)}</a><div class="small soft">${ageOn(y.birthday) != null ? `يكمل ${ageOn(y.birthday)} سنة · ` : ""}الخادم: ${esc(userName(y.leaderId))}</div></div>${ic("cake", "big")}</div>
       ${y.phone ? `<a class="btn light block" href="${waLink(y.phone, msgBirthday(y))}" target="_blank" rel="noopener">${ic("wa")} أرسل تهنئة مع بركة</a>` : ""}
+    </section>`).join("")}
+    ${S.users.filter((u) => u.active !== false && daysToBirthday(u.birthday) === 0).map((u) => u.id === S.uid ? `<section class="bday">
+      <div class="confetti"></div><div class="row">${avatar(u.name, "lg ring-gold")}<div class="grow"><div class="eyebrow gold">عيد ميلاد سعيد!</div>
+        <div class="bname">كل عام وأنت بخير يا ${esc(first(u.name))} 🎉</div><div class="small soft">الرب يباركك ويحفظك ويستخدمك في خدمته.</div></div>${ic("cake", "big")}</div></section>`
+      : `<section class="bday">
+      <div class="confetti"></div><div class="row">${avatar(u.name, "lg ring-gold")}<div class="grow"><div class="eyebrow gold">عيد ميلاد خادم اليوم</div>
+        <div class="bname">${esc(u.name)}</div><div class="small soft">${ageOn(u.birthday) != null ? `يكمل ${ageOn(u.birthday)} سنة · ` : ""}من فريق الخدام</div></div>${ic("cake", "big")}</div>
+      ${u.phone ? `<a class="btn light block" href="${waLink(u.phone, msgBirthday(u))}" target="_blank" rel="noopener">${ic("wa")} أرسل تهنئة مع بركة</a>` : ""}
     </section>`).join("")}
 
     ${T.upcomingMeetings.length ? `${secH("calendar", "صلِّ لأجل اللقاء", "", "red")}<div class="card">${T.upcomingMeetings.map((m) => `
@@ -204,7 +214,7 @@ function viewToday() {
     ${T.birthdaysSoon.length ? `${secH("cake", "أعياد ميلاد قريبة", "", "gold")}<div class="card">${T.birthdaysSoon.map((y) => {
       const d = daysToBirthday(y.birthday);
       return `<a class="person link" href="#y-${y.id}">${avatar(y.name)}<div class="grow"><div class="name">${esc(y.name)}</div>
-        <div class="meta">${esc(fmtDate(y.birthday))}</div></div><span class="pill gold">${d === 1 ? "غدا" : `بعد ${d} أيام`}</span></a>`; }).join("")}</div>` : ""}
+        <div class="meta">${esc(fmtBdayShort(y.birthday))}</div></div><span class="pill gold">${d === 1 ? "غدا" : `بعد ${d} أيام`}</span></a>`; }).join("")}</div>` : ""}
 
     ${!T.mine.length ? `<div class="card">${empty("users", "لم يُعيَّن لك أحد من الشبيبة بعد", isAdmin() ? `<a href="#youth">أضف الشبيبة الآن</a>` : "اطلب من المسؤول أن يعيّن لك أفرادا من الشبيبة.")}</div>` : ""}`;
 }
@@ -249,7 +259,7 @@ function viewYouth(id) {
       ${canEditYouth(y) ? `<button class="icon-btn" data-act="youth-form" data-id="${y.id}" aria-label="تعديل">${ic("edit")}</button>` : ""}
       ${avatar(y.name, "xl ring-gold")}
       <h1>${esc(y.name)}</h1>
-      <div class="tags">${y.birthday ? `<span>${ic("cake")} ${esc(fmtDate(y.birthday))}${age != null ? ` · ${age} سنة` : ""}</span>` : ""}${y.grade ? `<span>${esc(y.grade)}</span>` : ""}<span>${ic("user")} ${esc(userName(y.leaderId))}</span></div>
+      <div class="tags">${y.birthday ? `<span>${ic("cake")} ${esc(fmtBdayShort(y.birthday))}${age != null ? ` · ${age} سنة` : ""}</span>` : ""}${y.grade ? `<span>${esc(y.grade)}</span>` : ""}<span>${ic("user")} ${esc(userName(y.leaderId))}</span></div>
       ${contactBtns(y.phone, msgFollow(y))}
     </section>
     <div class="actions3">
@@ -282,7 +292,11 @@ function youthForm(id) {
   sheet(`<h2>${id ? "تعديل البيانات" : "إضافة عضو للشبيبة"}</h2>
     <form class="form">
       <label>الاسم الكامل<input name="name" required value="${esc(y.name)}"></label>
-      <div class="row gap"><label class="grow">تاريخ الميلاد<input name="birthday" type="date" value="${esc(y.birthday)}"></label>
+      ${(() => { const [by, bm, bd] = (y.birthday || "--").split("-"); return `<div class="label">تاريخ الميلاد</div><div class="row gap bday-in">
+      <label class="grow">اليوم<select name="bd"><option value="">—</option>${Array.from({ length: 31 }, (_, i) => i + 1).map((n) => `<option ${n === +bd ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label class="grow">الشهر<select name="bm"><option value="">—</option>${Array.from({ length: 12 }, (_, i) => i + 1).map((n) => `<option value="${n}" ${n === +bm ? "selected" : ""}>${new Intl.DateTimeFormat(LOC, { month: "long" }).format(new Date(2000, n - 1, 1))}</option>`).join("")}</select></label>
+      <label class="grow">السنة (اختياري)<input name="by" inputmode="numeric" maxlength="4" placeholder="مثال: 2010" value="${+by ? by : ""}"></label></div>`; })()}
+      <div class="row gap">
       <label class="grow">الصف<input name="grade" value="${esc(y.grade)}"></label></div>
       <label>رقم الهاتف<input name="phone" type="tel" inputmode="tel" placeholder="05x-xxxxxxx" value="${esc(y.phone)}"></label>
       <div class="row gap"><label class="grow">اسم ولي الأمر<input name="parentName" value="${esc(y.parentName)}"></label>
@@ -296,7 +310,8 @@ function youthForm(id) {
     $("form", w).onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
-      const data = { name: f.get("name").trim(), birthday: f.get("birthday") || "", phone: f.get("phone").trim(), grade: f.get("grade").trim(),
+      const bdv = f.get("bd") && f.get("bm") ? `${/^\d{4}$/.test(f.get("by").trim()) ? f.get("by").trim() : "0000"}-${pad(+f.get("bm"))}-${pad(+f.get("bd"))}` : "";
+      const data = { name: f.get("name").trim(), birthday: bdv, phone: f.get("phone").trim(), grade: f.get("grade").trim(),
         parentName: f.get("parentName").trim(), parentPhone: f.get("parentPhone").trim(), notes: f.get("notes").trim(),
         active: f.get("active") === "on", leaderId: isAdmin() ? f.get("leaderId") : (y.leaderId || S.uid) };
       try {
@@ -515,10 +530,11 @@ function viewMore() {
 }
 function profileForm() {
   sheet(`<h2>حسابي</h2><form class="form"><label>الاسم الكامل<input name="name" required value="${esc(S.me.name)}"></label>
-    <label>الهاتف<input name="phone" type="tel" value="${esc(S.me.phone)}"></label><button class="btn block">حفظ</button></form>`, (w, close) => {
+    <label>الهاتف<input name="phone" type="tel" value="${esc(S.me.phone)}"></label>${bdayFields(S.me.birthday, true)}<button class="btn block">حفظ</button></form>`, (w, close) => {
     $("form", w).onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target);
       if (!isFullName(f.get("name"))) return toast("يرجى كتابة الاسم واسم العائلة");
-      await B.update("users", S.uid, { name: f.get("name").trim().replace(/\s+/g, " "), phone: f.get("phone").trim() }); close(); toast("تم الحفظ ✓"); };
+      if (!readBday(f)) return toast("يرجى اختيار يوم وشهر الميلاد");
+      await B.update("users", S.uid, { name: f.get("name").trim().replace(/\s+/g, " "), phone: f.get("phone").trim(), birthday: readBday(f) }); close(); toast("تم الحفظ ✓"); };
   });
 }
 
@@ -605,6 +621,7 @@ function parseDate(v) {
   const t = normDigits(v); if (!t) return "";
   const ok = (y, mo, d) => { const x = new Date(y, mo - 1, d); return x.getMonth() === mo - 1 && x.getDate() === d ? `${y}-${pad(mo)}-${pad(d)}` : null; };
   let m = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/); if (m) return ok(+m[1], +m[2], +m[3]);
+  m = t.match(/^(\d{1,2})[-/.](\d{1,2})$/); if (m) { const v = ok(2000, +m[2], +m[1]); return v ? v.replace(/^2000/, "0000") : null; }
   m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/); if (m) { let y = +m[3]; if (y < 100) y += y > 40 ? 1900 : 2000; return ok(y, +m[2], +m[1]); }
   return null;
 }
@@ -753,7 +770,7 @@ function authScreen(mode = "login", msg = "") {
     <h1>متابعة الشبيبة</h1><p class="soft">تلمذة · رعاية · صلاة لأجل شبيبتنا</p>
     ${msg ? `<p class="notice">${msg}</p>` : ""}
     <form class="form card pad">
-      ${mode === "signup" ? `<label>الاسم الكامل (الاسم واسم العائلة)<input name="name" required autocomplete="name" placeholder="مثال: رزان عجاج"></label><label>رقم الهاتف<input name="phone" type="tel"></label>` : ""}
+      ${mode === "signup" ? `<label>الاسم الكامل (الاسم واسم العائلة)<input name="name" required autocomplete="name" placeholder="مثال: رزان عجاج"></label>${bdayFields("", true)}<label>رقم الهاتف<input name="phone" type="tel"></label>` : ""}
       <label>البريد الإلكتروني<input name="email" type="email" dir="ltr" autocomplete="email" required></label>
       ${mode !== "reset" ? `<label>كلمة المرور<input name="pw" type="password" minlength="6" autocomplete="${mode === "signup" ? "new-password" : "current-password"}" required></label>` : ""}
       <button class="btn block">${{ login: "دخول", signup: "إنشاء حساب", reset: "إرسال رابط إعادة التعيين" }[mode]}</button>
@@ -764,39 +781,52 @@ function authScreen(mode = "login", msg = "") {
     e.preventDefault(); const f = new FormData(e.target); const btn = $("button", e.target); btn.disabled = true;
     try {
       if (mode === "login") await B.signIn(f.get("email"), f.get("pw"));
-      if (mode === "signup") { if (!isFullName(f.get("name"))) throw new Error("NAME"); await B.signUp(f.get("email"), f.get("pw"), f.get("name").trim().replace(/\s+/g, " "), f.get("phone")); }
+      if (mode === "signup") { if (!isFullName(f.get("name"))) throw new Error("NAME"); if (!readBday(f)) throw new Error("BDAY"); await B.signUp(f.get("email"), f.get("pw"), f.get("name").trim().replace(/\s+/g, " "), f.get("phone"), readBday(f)); }
       if (mode === "reset") { await B.resetPassword(f.get("email")); authScreen("login", "أُرسل رابط إعادة التعيين إلى بريدك."); }
     } catch (err) {
       btn.disabled = false;
       const m = { "auth/invalid-credential": "البريد أو كلمة المرور غير صحيحة.", "auth/email-already-in-use": "هذا البريد مسجل. اختر «دخول».",
-        "auth/weak-password": "كلمة المرور قصيرة (6 أحرف على الأقل).", "auth/invalid-email": "البريد غير صحيح.", NOT_INVITED: "هذا البريد غير مدعو بعد. اطلب من المسؤول إرسال دعوة.", NAME: "يرجى كتابة الاسم الكامل: الاسم واسم العائلة." }[err.code || err.message];
+        "auth/weak-password": "كلمة المرور قصيرة (6 أحرف على الأقل).", "auth/invalid-email": "البريد غير صحيح.", NOT_INVITED: "هذا البريد غير مدعو بعد. اطلب من المسؤول إرسال دعوة.", NAME: "يرجى كتابة الاسم الكامل: الاسم واسم العائلة.", BDAY: "يرجى اختيار يوم وشهر الميلاد." }[err.code || err.message];
       authScreen(mode, m || "حدث خطأ: " + (err.code || err.message));
     }
   };
 }
 const isFullName = (n) => { n = String(n || "").trim(); return !n.includes("@") && n.split(/\s+/).filter((w) => w.length > 1).length >= 2; };
+function bdayFields(bdv = "", required = false) {
+  const [by, bm, bd] = (bdv || "--").split("-");
+  return `<div class="label">تاريخ الميلاد${required ? "" : " (اختياري)"}</div><div class="row gap bday-in">
+    <label class="grow">اليوم<select name="bd" ${required ? "required" : ""}><option value="">—</option>${Array.from({ length: 31 }, (_, i) => i + 1).map((n) => `<option ${n === +bd ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+    <label class="grow">الشهر<select name="bm" ${required ? "required" : ""}><option value="">—</option>${Array.from({ length: 12 }, (_, i) => i + 1).map((n) => `<option value="${n}" ${n === +bm ? "selected" : ""}>${new Intl.DateTimeFormat(LOC, { month: "long" }).format(new Date(2000, n - 1, 1))}</option>`).join("")}</select></label>
+    <label class="grow">السنة (اختياري)<input name="by" inputmode="numeric" maxlength="4" placeholder="مثال: 1995" value="${+by ? by : ""}"></label></div>`;
+}
+const readBday = (f) => f.get("bd") && f.get("bm") ? `${/^\d{4}$/.test(String(f.get("by") || "").trim()) ? String(f.get("by")).trim() : "0000"}-${pad(+f.get("bm"))}-${pad(+f.get("bd"))}` : "";
+const needsProfile = (me) => !isFullName(me.name) || !me.birthday;
 function askFullName() {
   if (document.querySelector(".sheet-wrap")) return;
-  sheet(`<h2>أكمل اسمك الكامل</h2><p class="soft small">يظهر اسمك الكامل في أعلى التطبيق وللخدام الآخرين.</p>
+  sheet(`<h2>أكمل معلوماتك</h2><p class="soft small">يظهر اسمك الكامل في أعلى التطبيق وللخدام الآخرين، ويصل للجميع تذكير بعيد ميلادك.</p>
     <form class="form"><label>الاسم الكامل (الاسم واسم العائلة)<input name="name" required placeholder="مثال: رزان عجاج" value="${esc(String(S.me.name || "").includes("@") ? "" : S.me.name)}"></label>
+    ${bdayFields(S.me.birthday, true)}
     <p class="notice" hidden data-err></p><button class="btn block">حفظ</button></form>`, (w, close) => {
     $(".sheet-x", w).remove();
     w.addEventListener("click", (e) => { if (e.target === w) e.stopImmediatePropagation(); }, true);
     $("form", w).onsubmit = async (e) => {
-      e.preventDefault(); const nm = new FormData(e.target).get("name").trim().replace(/\s+/g, " ");
-      if (!isFullName(nm)) { const er = $("[data-err]", w); er.hidden = false; er.textContent = "يرجى كتابة الاسم واسم العائلة."; return; }
-      await B.update("users", S.uid, { name: nm }); S.me.name = nm; close(); toast("أهلا " + nm + " ✓");
+      e.preventDefault(); const f = new FormData(e.target); const nm = f.get("name").trim().replace(/\s+/g, " "); const bdv = readBday(f);
+      const er = $("[data-err]", w);
+      if (!isFullName(nm)) { er.hidden = false; er.textContent = "يرجى كتابة الاسم واسم العائلة."; return; }
+      if (!bdv) { er.hidden = false; er.textContent = "يرجى اختيار يوم وشهر الميلاد."; return; }
+      await B.update("users", S.uid, { name: nm, birthday: bdv }); S.me.name = nm; S.me.birthday = bdv; close(); toast("أهلا " + nm + " ✓");
     };
   });
 }
 function notInvitedScreen(u) {
   app.innerHTML = `<div class="auth"><div class="auth-bg"></div><img src="img/logo.png" alt="" class="auth-logo"><h1>بانتظار الدعوة</h1><p>الحساب <b dir="ltr">${esc(u.email)}</b> غير مرتبط بالمجموعة بعد.</p>
     <p class="soft">اطلب من المسؤول دعوتك بنفس البريد، ثم اضغط «متابعة».</p>
-    <form class="form card pad" id="nameform" style="text-align:start"><label>الاسم الكامل (الاسم واسم العائلة)<input name="name" required placeholder="مثال: رزان عجاج"></label>
+    <form class="form card pad" id="nameform" style="text-align:start"><label>الاسم الكامل (الاسم واسم العائلة)<input name="name" required placeholder="مثال: رزان عجاج"></label>${bdayFields("", true)}
     <button class="btn block" id="retry">متابعة</button></form><button class="btn ghost block" id="out">تسجيل الخروج</button><p id="err" class="notice" hidden></p></div>`;
-  $("#nameform").onsubmit = (e) => { e.preventDefault(); const nm = new FormData(e.target).get("name");
+  $("#nameform").onsubmit = (e) => { e.preventDefault(); const fd = new FormData(e.target); const nm = fd.get("name"); const bdv = readBday(fd);
     const err = $("#err"); if (!isFullName(nm)) { err.hidden = false; err.textContent = "يرجى كتابة الاسم الكامل: الاسم واسم العائلة."; return; }
-    B.completeProfile(null, nm.trim().replace(/\s+/g, " "), "").catch(() => { err.hidden = false; err.textContent = "لم نجد دعوة لهذا البريد بعد."; }); };
+    if (!bdv) { err.hidden = false; err.textContent = "يرجى اختيار يوم وشهر الميلاد."; return; }
+    B.completeProfile(null, nm.trim().replace(/\s+/g, " "), "", bdv).catch(() => { err.hidden = false; err.textContent = "لم نجد دعوة لهذا البريد بعد."; }); };
   $("#out").onclick = () => B.signOut();
 }
 
@@ -811,7 +841,7 @@ function notInvitedScreen(u) {
     if (u.profile.active === false) { app.innerHTML = `<div class="auth"><h1>الحساب موقوف</h1><p class="soft">تواصل مع المسؤول.</p></div>`; return; }
     S.me = u.profile; S.uid = u.uid;
     shell();
-    if (!isFullName(S.me.name)) setTimeout(askFullName, 600);
+    if (needsProfile(S.me)) setTimeout(askFullName, 600);
     const cols = ["users", "youth", "meetings", "prayers", "verses", "settings"];
     if (u.profile.role === "admin") cols.push("invites");
     cols.forEach((c) => B.subscribe(c, (rows) => {

@@ -313,3 +313,4 @@ main { padding: .4rem 1rem calc(env(safe-area-inset-bottom) + 7rem); max-width: 
 .imp-list .ic { width: 15px; height: 15px; color: var(--ok); } .imp-list .skip { opacity: .55; } .imp-list .skip .ic { color: var(--red); }
 .imp-list em { font-style: normal; font-size: .72rem; background: #fbeee6; color: var(--warn); padding: .05rem .45rem; border-radius: 99px; }
 .imp-list .skip em { background: #f1eee8; color: var(--muted); }
+.bday-in label { margin-bottom: .75rem; } .bday-in select, .bday-in input { min-width: 0; }

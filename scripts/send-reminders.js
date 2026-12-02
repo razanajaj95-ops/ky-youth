@@ -52,13 +52,18 @@ function buildPrayDigest(leader, data, today) {
   return { title, body: lines.join("\n") };
 }
 
-// تذكير عيد الميلاد: لكل الخدام، عن كل أفراد الشبيبة الذين عيد ميلادهم اليوم
-function buildBirthdayDigest(data, today) {
-  const b = data.youth.filter((y) => y.active !== false && daysToBirthday(y.birthday, today) === 0);
-  if (!b.length) return null;
-  const ageOf = (bd) => new Date(today).getUTCFullYear() - Number(bd.split("-")[0]);
-  const list = b.map((y) => `${y.name} (${ageOf(y.birthday)} سنة)`).join("، ");
-  return { title: "🎂 عيد ميلاد اليوم", body: `اليوم عيد ميلاد ${list}.\nأرسل تهنئة وبركة 🎉` };
+// تذكير عيد الميلاد: لكل الخدام، عن كل أفراد الشبيبة والخدام الذين عيد ميلادهم اليوم
+function buildBirthdayDigest(data, today, me) {
+  const isToday = (p) => p.active !== false && daysToBirthday(p.birthday, today) === 0;
+  const age = (bd) => { const y = +String(bd).split("-")[0]; return y ? ` (${new Date(today).getUTCFullYear() - y} سنة)` : ""; };
+  const youth = data.youth.filter(isToday).map((y) => y.name + age(y.birthday));
+  const leaders = data.users.filter((u) => isToday(u) && u.id !== me.id).map((u) => `الخادم ${u.name}`);
+  const lines = [];
+  if (isToday(me)) lines.push(`كل عام وأنت بخير يا ${first(me.name)}! 🎉 الرب يباركك ويحفظك.`);
+  const all = [...leaders, ...youth];
+  if (all.length) lines.push(`اليوم عيد ميلاد ${all.join("، ")}.\nأرسل تهنئة وبركة 🎉`);
+  if (!lines.length) return null;
+  return { title: isToday(me) && !all.length ? "🎂 عيد ميلاد سعيد!" : "🎂 عيد ميلاد اليوم", body: lines.join("\n") };
 }
 
 // تذكير التواصل: فقط من حان موعد التواصل معهم من المعيّنين لهذا الخادم
@@ -100,7 +105,6 @@ async function sendTo(uid, tokens, msg) {
     settings: rows(snaps[5]).find((x) => x.id === "app") || {}, tokens: Object.fromEntries(snaps[6].docs.map((d) => [d.id, d.data().tokens || []])) };
   const sentC = (g.exists && g.data().sentContact) || {};
   const sentB = (g.exists && g.data().sentBirthday) || {};
-  const bdayMsg = buildBirthdayDigest(data, today);
   let sent = 0, due = 0;
   for (const leader of data.users.filter((u) => u.active !== false)) {
     const tokens = data.tokens[leader.id];
@@ -111,6 +115,7 @@ async function sendTo(uid, tokens, msg) {
       catch (e) { console.error("pray send failed", leader.id, e.message); }
     }
     if (FORCE || (leader.bdayOn !== false && nowMin >= (leader.bdayMin ?? 630) && sentB[leader.id] !== todayStr)) {
+      const bdayMsg = buildBirthdayDigest(data, today, leader);
       try { if (bdayMsg) { due++; sent += await sendTo(leader.id, tokens, bdayMsg); } sentB[leader.id] = todayStr; }
       catch (e) { console.error("birthday send failed", leader.id, e.message); }
     }
